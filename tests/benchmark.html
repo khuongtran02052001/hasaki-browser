@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<title>Đo RAM · 20 tab</title>
+<style>
+body {margin:0;background:#f2f5ff;color:#192046;font:16px/1.6 system-ui}
+header{position:sticky;top:0;border-bottom:1px solid #d5dbff;background:#fff;padding:30px 8%}
+h1{font-size:28px;letter-spacing:-1px;margin:0 0 4px} b{color:#514ae1}
+main{max-width:720px;margin:32px auto;padding:0 8%}p{color:#52628c}em{font-style:normal;color:#242d5f}
+</style>
+<header><b>GIÓ &nbsp; / &nbsp; KIỂM TRA BỘ NHỚ</b>
+<h1>20 tab cùng một trang</h1>Giữ nguyên cửa sổ và các tab cho đến khi công cụ báo xong.</header>
+<main></main><script>
+const box=document.querySelector('main');
+for(let i=0;i<600;i++){
+ const p=document.createElement('p');
+ p.innerHTML='<em>Mục '+(i+1)+'</em> &nbsp; Mỗi tab hiển thị cùng một tài liệu cục bộ. Trang này không tải quảng cáo hay tài nguyên bên ngoài.';
+ box.append(p);
+}
+window.payload=new Uint8Array(6*1024*1024).fill(13);
+if(box.offsetHeight>0 && box.children.length===600 && payload.at(-1)===13){
+ window.ready=true;
+ fetch(location.pathname+'/ready',{method:'POST',cache:'no-store'}).catch(()=>{});
+}
+</script></html>
