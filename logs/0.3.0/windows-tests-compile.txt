@@ -1,0 +1,6 @@
+   Compiling gio v0.3.0 (Gio-source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.16s
+  Executable unittests src/lib.rs (target/x86_64-pc-windows-gnu/debug/deps/gio-b6ec074b434a2042.exe)
+  Executable unittests src/main.rs (target/x86_64-pc-windows-gnu/debug/deps/gio-f52ca78d5c47ffa5.exe)
+  Executable tests/core.rs (target/x86_64-pc-windows-gnu/debug/deps/core-d84e04ec54a9daff.exe)
+  Executable tests/package.rs (target/x86_64-pc-windows-gnu/debug/deps/package-3025baf134146f90.exe)

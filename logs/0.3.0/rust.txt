@@ -1,0 +1,56 @@
+   Compiling gio v0.3.0 (Gio-source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.44s
+     Running unittests src/lib.rs (target/debug/deps/gio-d1ee48db0c82e539)
+
+running 7 tests
+test urban::lifecycle::empty_profile_does_not_install ... ok
+test urban::tests::extraction_paths ... ok
+test urban::tests::extension_id_matches_signer ... ok
+test urban::tests::reject_invalid_crx ... ok
+test urban::tests::locks_and_cleanup ... ok
+test urban::tests::reject_malformed_length ... ok
+test urban::tests::reject_new_permissions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/gio-610410eef6721330)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/core.rs (target/debug/deps/core-7cb55bdbc391ca51)
+
+running 15 tests
+test budget ... ok
+test adaptive_budget ... ok
+test bad_csv ... ok
+test credentials ... ok
+test exact_origins ... ok
+test exclude_vault_urls ... ok
+test history_roundtrip ... ok
+test idle_grace_and_laziness ... ok
+test history_omits_sensitive_fields ... ok
+test protected ... ok
+test queue_keeps_first_copy ... ok
+test restrict_plaintext ... ok
+test urls ... ok
+test tab_stress_and_pins ... ok
+test no_old_website_translation ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/package.rs (target/debug/deps/package-471d93db9e4b11a3)
+
+running 1 test
+Verified developer + store signatures, Urban 5.16.0
+test official_crx_and_corruption ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s
+
+   Doc-tests gio
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

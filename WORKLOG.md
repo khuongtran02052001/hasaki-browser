@@ -113,7 +113,7 @@ Tài liệu dùng bản 0.5.0 nằm trong [HANDOVER.md](HANDOVER.md). [Nhật k�
 
 ## 0.5.1
 
-- Chuyển kênh cập nhật sang tools-releases công khai.
+- Chuyển kênh cập nhật sang kho phát hành công khai riêng.
 - Đồng bộ phiên bản Cargo và kiểm thử URL.
 - Fix CI: lấy WebView2Loader.dll x64 từ webview2-com-sys đúng phiên bản khóa.
-- Phát hành ZIP sang tools-releases qua RELEASES_TOKEN, không xuất mã nguồn private.
+- Phát hành ZIP qua RELEASES_TOKEN, giữ mã nguồn riêng tư ở phiên bản này.

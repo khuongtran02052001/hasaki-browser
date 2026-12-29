@@ -35,12 +35,35 @@ python tests/smoke_standalone.py
 python tests/smoke_sso.py
 ```
 
+Để thử đúng ZIP đã tải trên Windows, từ gốc repo mở PowerShell và dùng một thư mục trống dưới `target`. Kiểm tra SHA-256 của ZIP với ghi chú phát hành trước khi chạy EXE. Các lệnh sau giả định tệp nằm trong Downloads.
+
+```powershell
+$zip = "$HOME\Downloads\Hasaki-1.2.3-Windows-x64.zip"
+$target = "smoke-" + [guid]::NewGuid().ToString("N")
+Expand-Archive -LiteralPath $zip -DestinationPath "target\$target\release"
+python tests/verify_release.py --target $target --zip $zip
+if ($LASTEXITCODE -ne 0) { throw "ZIP verification failed" }
+python tests/smoke_standalone.py --target $target
+if ($LASTEXITCODE -ne 0) { throw "Standalone smoke failed" }
+python tests/smoke_sso.py --target $target
+```
+
+Trên Mac, thử mở từng gói sau khi build. Chạy bản arm64 trên Apple Silicon và bản x86_64 trên Intel hoặc qua Rosetta. Bài thử mở hồ sơ tạm, tải trang localhost và đợi JavaScript gọi lại máy chủ trước khi yêu cầu ứng dụng thoát.
+
+```sh
+tmp=$(mktemp -d)
+unzip -q dist/Hasaki-1.2.3-macOS-arm64.zip -d "$tmp"
+python tests/smoke_macos.py "$tmp/Hasaki Browser.app"
+```
+
+Thay `arm64` bằng `x86_64` và dùng thư mục tạm mới để thử bản Intel.
+
 ## Ký số
 
 Mặc định không cần chứng thư trả phí. Windows để EXE chưa ký. macOS ký ad-hoc. Không lưu khóa, mật khẩu hoặc chứng thư trong repo.
 
 - Windows dùng `HASAKI_WIN_SIGN_PFX` và tùy chọn `HASAKI_WIN_SIGN_PASSWORD`, hoặc dùng đồng thời `HASAKI_TRUSTED_SIGNING_DLIB` và `HASAKI_TRUSTED_SIGNING_METADATA` với đăng nhập Azure. Có thể đặt `HASAKI_SIGNTOOL` và `HASAKI_TIMESTAMP_URL`. Ký và kiểm tra bằng SignTool trước khi tạo ZIP. Dự án OSS có thể [nộp đơn SignPath](https://signpath.org/apply) với giấy phép, URL kho công khai và quy trình build.
-- macOS dùng `APPLE_SIGN_IDENTITY` cho Developer ID Application. Lưu thông tin notarization trong Keychain bằng notarytool với profile `hasaki-notary` hoặc tên trong `APPLE_NOTARY_PROFILE`. Script gửi notarization, gắn và xác minh ticket rồi mới nén. Sau khi có hai ZIP, script điền phiên bản và hash vào mẫu `Casks/hasaki-browser.rb` để tạo `dist/hasaki-browser.rb`.
+- macOS dùng `APPLE_SIGN_IDENTITY` cho Developer ID Application. Lưu thông tin notarization trong Keychain bằng notarytool với profile `hasaki-notary` hoặc tên trong `APPLE_NOTARY_PROFILE`. Script gửi notarization, gắn và xác minh ticket rồi mới nén. Sau khi có hai ZIP, script dùng Cask hiện tại để tạo `dist/hasaki-browser.rb` với phiên bản và SHA-256 mới. Khi cập nhật tap trên `main`, sao chép Cask từ lần đóng gói chính thức vào `Casks/hasaki-browser.rb`, đối chiếu cả hai mã với ZIP thực tế trên GitHub rồi commit. Đóng gói lại có thể đổi SHA-256.
 - Đặt `HASAKI_MINISIGN_KEY` là đường dẫn khóa bí mật hoặc `HASAKI_GPG_KEY` là định danh khóa để ký `SHA256SUMS.txt`. Chọn một cơ chế. Khi chưa có khóa, chỉ xuất checksum.
 
 ## Tạo bản phát hành

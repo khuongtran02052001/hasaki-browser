@@ -1,0 +1,2 @@
+PASS All 451 files under extension/translate embedded verbatim in gio.exe
+PASS Old Google Translate destination absent from EXE

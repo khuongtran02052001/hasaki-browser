@@ -279,7 +279,7 @@ void hs_setup(void *ptr,const char *js,const char *rules,const char *url){
         NSString *source=str(rules);
         NSString *key=[@"Hasaki-network-" stringByAppendingString:[[NSBundle mainBundle]objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"dev"];
         WKContentRuleListStore *store=[WKContentRuleListStore defaultStore];
-        [store lookUpContentRuleListForIdentifier:key completionHandler:^(WKContentRuleList *cached,NSError *err){
+        [store lookUpContentRuleListForIdentifier:key completionHandler:^(WKContentRuleList *cached,NSError * __unused err){
             if(cached)ready(cached,nil);
             else [store compileContentRuleListForIdentifier:key encodedContentRuleList:source completionHandler:ready];
         }];

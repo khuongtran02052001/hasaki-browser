@@ -1,10 +1,51 @@
-# Hasaki Browser 1.2.3 · Windows x64
+# Hasaki Browser 1.2.3 · Windows và macOS
+
+## Tải, cài đặt và mở lần đầu
+
+[Tất cả tệp của bản 1.2.3](https://github.com/khuongtran02052001/hasaki-browser/releases/tag/browser-v1.2.3) · [Mã SHA-256](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/SHA256SUMS.txt)
+
+Chọn đúng hệ điều hành bên dưới. Nếu tải ZIP, hãy so sánh SHA-256 với dòng có cùng tên tệp trước khi mở. Nếu mã khác nhau hoặc hệ thống báo phát hiện mã độc, **dừng cài đặt**.
+
+### Windows 10/11 x64
+
+1. Tải [**Hasaki-1.2.3-Windows-x64.zip**](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/Hasaki-1.2.3-Windows-x64.zip). Máy cần [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section). Nếu thiếu, cài **Evergreen Bootstrapper** của Microsoft.
+2. Mở PowerShell trong thư mục chứa ZIP và chạy `Get-FileHash .\Hasaki-1.2.3-Windows-x64.zip -Algorithm SHA256`. So sánh cột **Hash** với mã ở trên, bỏ qua chữ hoa và chữ thường.
+3. Nhấp phải vào ZIP → **Extract All…** → chọn thư mục bất kỳ có quyền ghi. Mở thư mục vừa giải nén và nhấp đúp **`gio.exe`**. Đây là tệp duy nhất cần giải nén.
+4. Bản mã nguồn mở này chưa ký Authenticode. Nếu [Windows SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app) hiện **Windows protected your PC**, sau khi xác minh nguồn và mã băm, chọn **More info → Run anyway**. Thường chỉ cần làm một lần cho tệp này. Nếu máy do tổ chức quản lý và không có nút đó, hãy liên hệ quản trị viên. Giữ SmartScreen bật.
+
+**Nâng cấp từ 1.2.2 trở xuống** — Lưu công việc, đóng mọi cửa sổ Hasaki và Urban rồi thay `gio.exe` thủ công một lần. Giữ nguyên thư mục hồ sơ. Các bản từ 1.2.3 kiểm tra cập nhật tại repo này. ZIP mang tên `Gio` có nội dung giống hệt ZIP Windows ở trên, chỉ cần tải một tệp.
+
+### macOS 14 Sonoma trở lên
+
+**Cài bằng [Homebrew](https://docs.brew.sh/Taps)** — Chạy hai lệnh sau trong Terminal. [Cask của dự án](Casks/hasaki-browser.rb) tự chọn kiến trúc và kiểm tra SHA-256.
+
+```sh
+brew tap khuongtran02052001/hasaki-browser https://github.com/khuongtran02052001/hasaki-browser.git
+brew install --cask khuongtran02052001/hasaki-browser/hasaki-browser
+```
+
+Nếu Homebrew báo **untrusted tap**, hãy kiểm tra [nội dung Cask](Casks/hasaki-browser.rb). Nếu tin cậy, chạy `brew trust --cask khuongtran02052001/hasaki-browser/hasaki-browser` rồi lặp lại lệnh cài đặt. [Hướng dẫn của Homebrew](https://docs.brew.sh/Tap-Trust) giải thích quyền này.
+
+**Hoặc tải ZIP** — Xem **menu Apple → About This Mac** để chọn bản phù hợp.
+
+| Máy Mac | Tệp tải về |
+| --- | --- |
+| Apple Silicon (chip dòng M) | [Hasaki-1.2.3-macOS-arm64.zip](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/Hasaki-1.2.3-macOS-arm64.zip) |
+| Intel | [Hasaki-1.2.3-macOS-x86_64.zip](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/Hasaki-1.2.3-macOS-x86_64.zip) |
+
+Trong Terminal, chạy `shasum -a 256 ~/Downloads/Hasaki-1.2.3-macOS-*.zip` nếu ZIP nằm trong Downloads. Sau khi kiểm tra, nhấp đúp ZIP rồi kéo **Hasaki Browser.app** vào **Applications** (`/Applications`).
+
+**Mở lần đầu** — Mở Hasaki Browser từ Applications. Bản này ký ad-hoc và chưa được Apple công chứng (notarize). Nếu [Gatekeeper](https://support.apple.com/en-us/102445) chặn vì chưa xác minh được nhà phát triển, sau khi kiểm tra nguồn và SHA-256, chọn **System Settings → Privacy & Security → Open Anyway → Open**. Hoặc dùng lệnh sau cho riêng ứng dụng đã kiểm tra rồi mở lại.
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Hasaki Browser.app"
+```
+
+[Phím tắt macOS](#macos) · [Kết quả kiểm tra](HANDOVER.md) · [Cách đóng gói](docs/LOCAL_RELEASE.md)
+
+## Công cụ frontend trên Windows
 
 Kéo tab để sắp xếp. Trình duyệt lấy vị trí chuột mới nhất theo nhịp 16 ms và dịch các tab bên cạnh. **Ctrl+Shift+D** mở Dev Dock. Chọn trái, dưới hoặc phải để gắn vào vùng web. Chỉ nút tách cửa sổ mới chuyển Dock sang chế độ rời.
-
-[Phát hành](https://github.com/khuongtran02052001/hasaki-browser/releases) · [Bàn giao và kết quả kiểm tra](HANDOVER.md) · [Đóng gói tại máy](docs/LOCAL_RELEASE.md)
-
-**Chuyển từ 1.2.2 trở xuống**. Các bản cũ vẫn truy vấn kho phát hành cũ. Sau khi có bản công khai ở kho này, tải ZIP Windows, so sánh SHA-256 với ghi chú phát hành, đóng mọi cửa sổ Hasaki và Urban, rồi thay `gio.exe` một lần. Giữ nguyên dữ liệu hồ sơ. Các bản sau kiểm tra cập nhật từ kho mới.
 
 **Ctrl+Shift+F** mở menu Frontend. Dùng **Ctrl+Shift+R** để tải lại bỏ cache, **Ctrl+K** để tìm máy chủ local, **Ctrl+Shift+D** để mở Dev Dock. Gõ `fe` trong bộ lọc Console để tìm lỗi và thông báo React, Next.js, Vite, hydration.
 
@@ -30,16 +71,14 @@ Mỗi hồ sơ lưu danh sách tại `extensions.json`, mã tại `extensions/<i
 
 ## macOS
 
-Khi có gói macOS, chọn gói arm64 cho Apple Silicon hoặc x86_64 cho Intel. Giải nén và đặt **Hasaki Browser.app** trong thư mục có quyền ghi. Bản mặc định ký ad-hoc, chưa được Apple notarize. Gatekeeper có thể chặn lần mở đầu. Giao diện AppKit dùng chung Scene. WKWebView chỉ dùng cho nội dung trang. Không nạp tiện ích Chrome hay Urban trên macOS.
+Giao diện AppKit dùng chung Scene. WKWebView chỉ dùng cho nội dung trang. Không nạp tiện ích Chrome hay Urban trên macOS.
 
 - ⌘L nhập địa chỉ, ⌘T mở tab, ⌘W đóng tab, ⌘K tìm nhanh, ⇧⌘B bật dấu trang, ⌥⌘I mở Web Inspector.
-- Từ **⋮**, chọn giao diện theo hệ thống, sáng hoặc tối. Chọn Hồ sơ để tạo, chuyển hoặc đổi tên. Có thể chạy `open -n "Hasaki Browser.app" --args --profile Dev`. Dữ liệu đặt dưới `~/Library/Application Support/HasakiBrowser/` và kho WebKit riêng theo mã hồ sơ.
+- Từ **⋮**, chọn giao diện theo hệ thống, sáng hoặc tối. Chọn Hồ sơ để tạo, chuyển hoặc đổi tên. Có thể chạy `open -n "/Applications/Hasaki Browser.app" --args --profile Dev`. Dữ liệu đặt dưới `~/Library/Application Support/HasakiBrowser/` và kho WebKit riêng theo mã hồ sơ.
 - Trên trang HTTPS, mục Mật khẩu cho phép lưu, thay hoặc xóa mật khẩu theo hồ sơ và origin trong Keychain. Không tự điền vào trang. Chọn văn bản để tra từ điển ngoại tuyến trong khung chính.
 - Kiểm tra cập nhật ở cửa sổ mặc định. Trước khi cài, lưu công việc và đóng các cửa sổ khác. Gói macOS phải đúng kiến trúc, SHA-256, chữ ký và định danh ứng dụng.
 
 ## Hướng dẫn Windows và tương thích 1.0.x
-
-Bản chính thức 1.0.0 dành cho Windows 10/11 x64 với WebView2 Evergreen. Tệp chạy chưa ký số.
 
 [Các bản đã phát hành và SHA-256](https://github.com/khuongtran02052001/hasaki-browser/releases?q=browser-v) · [Quy chuẩn phát hành](docs/LOCAL_RELEASE.md)
 

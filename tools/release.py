@@ -174,6 +174,18 @@ def run_checks(env: dict[str, str], py: str) -> None:
     run(["cargo", "clippy", "--locked", "--target", host_target, "--all-targets", "--", "-D", "warnings"], env=env)
 
 
+def render_cask(ver: str, arm: Path, intel: Path) -> str:
+    # The checked-in cask must also work directly as a Homebrew tap.
+    cask = (BROWSER_DIR / "Casks/hasaki-browser.rb").read_text(encoding="utf-8")
+    for field, value in (("version", ver), ("sha256 arm:", sha256_file(arm)),
+                         ("intel:", sha256_file(intel))):
+        pattern = rf'^([ \t]*{re.escape(field)}[ \t]+")[^"]+"'
+        cask, count = re.subn(pattern, rf'\g<1>{value}"', cask, flags=re.MULTILINE)
+        if count != 1:
+            raise SystemExit(f"Expected exactly one {field} field in Homebrew cask")
+    return cask
+
+
 def build_macos(env: dict[str, str], py: str, ver: str) -> list[Path]:
     outputs: list[Path] = []
     for arch, target in (("arm64", "aarch64-apple-darwin"), ("x86_64", "x86_64-apple-darwin")):
@@ -183,11 +195,8 @@ def build_macos(env: dict[str, str], py: str, ver: str) -> list[Path]:
         if not pkg.is_file():
             raise SystemExit(f"Expected macOS package missing: {pkg}")
         outputs.append(pkg)
-    cask = (BROWSER_DIR / "Casks/hasaki-browser.rb").read_text(encoding="utf-8")
-    cask = cask.replace("@VERSION@", ver).replace("@ARM64_SHA256@", sha256_file(outputs[0]))
-    cask = cask.replace("@X86_64_SHA256@", sha256_file(outputs[1]))
     generated = DIST_DIR / "hasaki-browser.rb"
-    generated.write_text(cask, encoding="utf-8")
+    generated.write_text(render_cask(ver, *outputs), encoding="utf-8")
     return [*outputs, generated]
 
 

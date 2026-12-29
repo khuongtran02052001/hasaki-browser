@@ -217,11 +217,11 @@ fn exact_multi_platform_notes_and_legacy_fallback() {
 fn standalone_channel_rejects_foreign_sources_and_unprefixed_tags() {
     assert_eq!(update::REPO, "khuongtran02052001/hasaki-browser");
     let mut row = preview("44.0.0");
-    let old = row["assets"][0]["browser_download_url"]
+    let foreign = row["assets"][0]["browser_download_url"]
         .as_str()
         .unwrap()
-        .replace("hasaki-browser", "tools-releases");
-    row["assets"][0]["browser_download_url"] = json!(old);
+        .replace("hasaki-browser", "other-repo");
+    row["assets"][0]["browser_download_url"] = json!(foreign);
     assert!(select(vec![row]).is_err());
     let mut row = preview("44.0.0");
     row["tag_name"] = json!("v44.0.0");

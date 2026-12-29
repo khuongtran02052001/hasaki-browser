@@ -21,10 +21,18 @@ pub fn rules() -> String {
         }
         rules.push(json!({"trigger":trigger,"action":{"type":"block"}}));
     }
+    // WKContentRuleList rejects the entire list if a URL filter uses alternation.
     for pattern in [
-        r"^https?://(localhost|127\.0\.0\.1|\[::1\])[:/]",
-        r"^https://([^/]+\.)?(google\.com|gstatic\.com)/recaptcha/",
-        r"^https://([^/]+\.)?(challenges\.cloudflare\.com|recaptcha\.net|hcaptcha\.com|arkoselabs\.com|funcaptcha\.com)/",
+        r"^https?://localhost[:/]",
+        r"^https?://127\.0\.0\.1[:/]",
+        r"^https?://\[::1\][:/]",
+        r"^https://([^/]+\.)?google\.com/recaptcha/",
+        r"^https://([^/]+\.)?gstatic\.com/recaptcha/",
+        r"^https://([^/]+\.)?challenges\.cloudflare\.com/",
+        r"^https://([^/]+\.)?recaptcha\.net/",
+        r"^https://([^/]+\.)?hcaptcha\.com/",
+        r"^https://([^/]+\.)?arkoselabs\.com/",
+        r"^https://([^/]+\.)?funcaptcha\.com/",
     ] {
         rules.push(
             json!({"trigger":{"url-filter":pattern},"action":{"type":"ignore-previous-rules"}}),
@@ -47,9 +55,22 @@ fn isolation_and_exceptions() {
     assert_ne!(store_id("Default"), store_id("Dev"));
     assert_eq!(store_id("DEV"), store_id("dev"));
     let list: serde_json::Value = serde_json::from_str(&rules()).unwrap();
-    let blocks: Vec<_> = list
-        .as_array()
-        .unwrap()
+    let rules = list.as_array().unwrap();
+    for rule in rules {
+        let pattern = rule["trigger"]["url-filter"].as_str().unwrap();
+        assert!(
+            !pattern.contains('|'),
+            "Unsupported WebKit filter: {pattern}"
+        );
+    }
+    assert_eq!(
+        rules
+            .iter()
+            .filter(|r| r["action"]["type"] == "ignore-previous-rules")
+            .count(),
+        10
+    );
+    let blocks: Vec<_> = rules
         .iter()
         .filter(|r| r["action"]["type"] == "block")
         .collect();

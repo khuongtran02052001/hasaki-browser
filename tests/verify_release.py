@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import statistics as stats
 import tomllib
 import xml.etree.ElementTree as ET
@@ -93,7 +94,8 @@ if args.zip:
         assert archive.read('gio.exe') == gio
     assert args.zip.stat().st_size <= 48 * 1024 * 1024
     print('PASS one-file ZIP SHA-256:', hashlib.sha256(args.zip.read_bytes()).hexdigest())
-assert b'khuongtran02052001/tools-releases' not in gio
+repositories = set(re.findall(rb'khuongtran02052001/[A-Za-z0-9_.-]+', gio))
+assert repositories == {b'khuongtran02052001/hasaki-browser'}, repositories
 assert b'translate.google.com/?' not in gio
 assert b'api.dictionary.cambridge.org' not in gio
 assert b'Urban VPN cho Windows' in gio

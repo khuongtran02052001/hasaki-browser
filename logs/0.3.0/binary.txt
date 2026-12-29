@@ -1,0 +1,25 @@
+gio.exe:            PE32+ executable for MS Windows 5.02 (GUI), x86-64 (stripped to external PDB), 10 sections
+WebView2Loader.dll: PE32+ executable for MS Windows 10.00 (DLL), x86-64, 9 sections
+c6c7910f638043f4d527142bd057fe7e7264e857ad3d80964124fe2b7540df5e  gio.exe
+86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5  WebView2Loader.dll
+	DLL Name: KERNEL32.dll
+	DLL Name: WebView2Loader.dll
+	DLL Name: advapi32.dll
+	DLL Name: api-ms-win-core-synch-l1-2-0.dll
+	DLL Name: bcryptprimitives.dll
+	DLL Name: combase.dll
+	DLL Name: comctl32.dll
+	DLL Name: comdlg32.dll
+	DLL Name: crypt32.dll
+	DLL Name: dwmapi.dll
+	DLL Name: gdi32.dll
+	DLL Name: imm32.dll
+	DLL Name: kernel32.dll
+	DLL Name: msvcrt.dll
+	DLL Name: ntdll.dll
+	DLL Name: ole32.dll
+	DLL Name: oleaut32.dll
+	DLL Name: shell32.dll
+	DLL Name: shlwapi.dll
+	DLL Name: user32.dll
+	DLL Name: winhttp.dll

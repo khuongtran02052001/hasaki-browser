@@ -42,6 +42,13 @@ class ReleaseTests(unittest.TestCase):
         r.verify_uploaded_assets(self.draft, self.files)
         self.assertEqual(r.RELEASE_REPO, "khuongtran02052001/hasaki-browser")
 
+    def test_cask_refreshes_both_pinned_architectures(self):
+        cask = r.render_cask("99.2.1", self.zip, self.exe)
+        self.assertIn('version "99.2.1"', cask)
+        self.assertRegex(cask, rf'sha256 arm:\s+"{r.sha256_file(self.zip)}"')
+        self.assertRegex(cask, rf'intel:\s+"{r.sha256_file(self.exe)}"')
+        self.assertIn('browser-v#{version}/Hasaki-#{version}-macOS-#{arch}.zip', cask)
+
     def test_invalid_upload_never_promoted(self):
         for key, value in [("size", 0), ("digest", "sha256:bad"), ("state", "new")]:
             with self.subTest(key=key), patch.dict(self.draft["assets"][1], {key:value}):
