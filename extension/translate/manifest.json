@@ -1,0 +1,16 @@
+{
+  "name": "Hasaki · Tra nhanh",
+  "description": "Tra Anh–Việt ngay tại vùng chọn. Chỉ gửi cho MyMemory khi bạn đồng ý.",
+  "version": "3.2.1",
+  "manifest_version": 3,
+  "minimum_chrome_version": "114",
+  "host_permissions": ["https://api.mymemory.translated.net/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{
+    "matches": ["https://*/*","http://*/*"],
+    "exclude_matches": ["https://*.bitwarden.com/*","https://*.bitwarden.eu/*","https://passwords.google.com/*","https://accounts.google.com/*","https://login.live.com/*","https://login.microsoftonline.com/*","https://*.1password.com/*","https://*.lastpass.com/*"],
+    "js": ["translate.js"],
+    "run_at": "document_idle",
+    "all_frames": false
+  }]
+}
