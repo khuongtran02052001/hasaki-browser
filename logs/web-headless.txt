@@ -1,0 +1,17 @@
+MODE Headless Shell: MV3 message transport emulated. Actual JS, DOM and data. MyMemory mocked.
+PASS content script, selection, offline dictionary, no network or tab
+PASS inflection redirect and replacement
+PASS phrase and Escape
+PASS viewport bounds
+PASS editable and unsaved form guard
+PASS password, one-time code and card pages
+PASS vault excluded
+PASS synthetic selection ignored
+PASS online single consent, mocked response in place
+PASS temporary auto opt-in, offline-first and revocation
+PASS navigation resets consent, scroll guard, no new tabs
+PASS stale online reply discarded
+PASS quota and offline responses stay in the card
+PASS offline per-word breakdown without remote fallback
+PASS MyMemory byte limit
+PASS dark and narrow viewport

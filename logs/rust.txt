@@ -1,0 +1,75 @@
+   Compiling gio v0.4.0 (Gio-source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.62s
+     Running unittests src/lib.rs (target/debug/deps/gio-973d46431581763d)
+
+running 10 tests
+test measure::tests::round_isolated_and_median_resists_outlier ... ok
+test measure::tests::runner_cannot_redirect_to_arbitrary_hosts_or_profiles ... ok
+test urban::tests::locks_and_cleanup ... ok
+test urban::lifecycle::empty_profile_does_not_install ... ok
+test urban::tests::extension_id_matches_signer ... ok
+test urban::tests::extraction_paths ... ok
+test measure::tests::local_page_has_two_routes_only ... ok
+test urban::tests::reject_invalid_crx ... ok
+test urban::tests::reject_malformed_length ... ok
+test urban::tests::reject_new_permissions ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/bin/do-ram-20-tab.rs (target/debug/deps/do_ram_20_tab-1498757f6112ad3d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/gio-a0a0d6ac498f633a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/core.rs (target/debug/deps/core-4b918f3e81cd9655)
+
+running 18 tests
+test budget ... ok
+test adaptive_budget ... ok
+test credentials ... ok
+test exact_origins ... ok
+test exclude_vault_urls ... ok
+test history_omits_sensitive_fields ... ok
+test idle_grace_and_laziness ... ok
+test last_tab_or_window_prompts_before_removal ... ok
+test provider_panel_routes_are_strict_and_never_regular_pages ... ok
+test bad_csv ... ok
+test queue_keeps_first_copy ... ok
+test no_old_website_translation ... ok
+test restrict_plaintext ... ok
+test protected ... ok
+test share_new_dictionary_but_do_not_duplicate_03_registration ... ok
+test tab_stress_and_pins ... ok
+test history_roundtrip ... ok
+test urls ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/layout.rs (target/debug/deps/layout-3acf932354b106bb)
+
+running 2 tests
+test no_background_art_or_quick_links_for_running_site ... ok
+test controls_stay_onscreen_and_do_not_lose_last_close ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/package.rs (target/debug/deps/package-7d84d0ae9ef77700)
+
+running 1 test
+Verified developer + store signatures, Urban 5.16.0
+test official_crx_and_corruption ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+
+   Doc-tests gio
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

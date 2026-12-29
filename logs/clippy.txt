@@ -1,0 +1,2 @@
+    Checking gio v0.4.0 (Gio-source)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.23s

@@ -1,0 +1,6 @@
+PASS x64 PE gio.exe 6283776 bytes SHA256 dd9b7072ab87ab62440c6966f4cc22414d2dcee05f78a92ba86d7d6e29b87e56
+PASS x64 PE do-ram-20-tab.exe 528384 bytes SHA256 aa4a57d3bbea3ab8c50caf01e8cf42a810f9ff3e838fc39a3c9cb14ce5d8cb0a
+PASS x64 PE WebView2Loader.dll 160880 bytes SHA256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+PASS embedded all 451 translation assets including the current manifest and JS
+PASS native UI, close prompt, official provider link and benchmark page present
+PASS Linux simulation only, 200 pages, five pairs. Medians [807.36, 271.36] MiB

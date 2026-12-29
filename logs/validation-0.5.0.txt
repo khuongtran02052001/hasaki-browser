@@ -1,0 +1,114 @@
+Gió 0.5.0 • Linux host, Windows cross-build. No Windows runtime or RAM comparison. Legacy RAM log output omitted.
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/gio-c7b3d6bc1ca705fe)
+
+running 10 tests
+test measure::tests::runner_cannot_redirect_to_arbitrary_hosts_or_profiles ... ok
+test urban::tests::extraction_paths ... ok
+test measure::tests::local_page_has_two_routes_only ... ok
+test measure::tests::round_isolated_and_median_resists_outlier ... ok
+test urban::lifecycle::empty_profile_does_not_install ... ok
+test urban::tests::extension_id_matches_signer ... ok
+test urban::tests::reject_invalid_crx ... ok
+test urban::tests::locks_and_cleanup ... ok
+test urban::tests::reject_malformed_length ... ok
+test urban::tests::reject_new_permissions ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/do-ram-20-tab.rs (target/debug/deps/do_ram_20_tab-a5e17528fc8a54b7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/gio-e93ded77bf3543ae)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/core.rs (target/debug/deps/core-941bcd67e1c3f960)
+
+running 18 tests
+test adaptive_budget ... ok
+test budget ... ok
+test credentials ... ok
+test bad_csv ... ok
+test exclude_vault_urls ... ok
+test exact_origins ... ok
+test idle_grace_and_laziness ... ok
+test history_roundtrip ... ok
+test history_omits_sensitive_fields ... ok
+test last_tab_or_window_prompts_before_removal ... ok
+test protected ... ok
+test restrict_plaintext ... ok
+test tab_stress_and_pins ... ok
+test share_new_dictionary_but_do_not_duplicate_03_registration ... ok
+test queue_keeps_first_copy ... ok
+test provider_panel_routes_are_strict_and_never_regular_pages ... ok
+test urls ... ok
+test no_old_website_translation ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/layout.rs (target/debug/deps/layout-0cff7daedcad8b4a)
+
+running 5 tests
+test no_background_art_or_quick_links_for_running_site ... ok
+test tab_overflow_tracks_selection_without_a_gap_at_the_end ... ok
+test header_hover_skips_the_landscape_and_site_badges_are_stable ... ok
+test check_hit_targets_with_urban_and_loading_at_breakpoints ... ok
+test controls_stay_onscreen_and_do_not_lose_last_close ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/package.rs (target/debug/deps/package-bf4e8c134a54110a)
+
+running 1 test
+test official_crx_and_corruption ... ignored, set GIO_TEST_CRX to an official Urban VPN CRX3, not included
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gio
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Checking gio v0.5.0 (browser)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.45s
+   Compiling gio v0.5.0 (browser)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.31s
+  Executable unittests src/lib.rs (target/x86_64-pc-windows-gnu/debug/deps/gio-d278496251e89573.exe)
+  Executable unittests src/bin/do-ram-20-tab.rs (target/x86_64-pc-windows-gnu/debug/deps/do_ram_20_tab-2bdebad5a5c37d63.exe)
+  Executable unittests src/main.rs (target/x86_64-pc-windows-gnu/debug/deps/gio-7685256041e1d794.exe)
+  Executable tests/core.rs (target/x86_64-pc-windows-gnu/debug/deps/core-fb7fd5878a887746.exe)
+  Executable tests/layout.rs (target/x86_64-pc-windows-gnu/debug/deps/layout-2dc647ea71227d57.exe)
+  Executable tests/package.rs (target/x86_64-pc-windows-gnu/debug/deps/package-284f9ee25aea6ebe.exe)
+   Compiling gio v0.5.0 (browser)
+    Finished `release` profile [optimized] target(s) in 20.35s
+PASS x64 PE gio.exe 6301184 bytes SHA256 0ab8dfd486fd02e81807b1bbcdc1bc434aa32302414164f9b971070b17230c66
+PASS x64 PE do-ram-20-tab.exe 529408 bytes SHA256 466c565754d61742acdebf301e96300229619f931c7b728ba1edfa26b3cc08a4
+PASS x64 PE WebView2Loader.dll 160880 bytes SHA256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+PASS embedded all 451 translation assets including the current manifest and JS
+PASS native UI, close prompt, official provider link and benchmark page present
+PASS 446 blocks, 147218 headwords / phrases, 138220 redirects, 285438 lookup keys
+MODE Headless Shell: MV3 message transport emulated. Actual JS, DOM and data. MyMemory mocked.
+PASS content script, selection, offline dictionary, no network or tab
+PASS inflection redirect and replacement
+PASS phrase and Escape
+PASS viewport bounds
+PASS editable and unsaved form guard
+PASS password, one-time code and card pages
+PASS vault excluded
+PASS synthetic selection ignored
+PASS online single consent, mocked response in place
+PASS temporary auto opt-in, offline-first and revocation
+PASS navigation resets consent, scroll guard, no new tabs
+PASS stale online reply discarded
+PASS quota and offline responses stay in the card
+PASS offline per-word breakdown without remote fallback
+PASS MyMemory byte limit
+PASS dark and narrow viewport
+ALL_OK

@@ -1,0 +1,2 @@
+   Compiling gio v0.4.0 (Gio-source)
+    Finished `release` profile [optimized] target(s) in 37.44s
