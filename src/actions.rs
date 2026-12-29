@@ -309,27 +309,37 @@ impl App {
         let menu = Menu::new(
             "Tùy chọn tab",
             vec![
+                Item::new("pin", if t.pin { "Bỏ ghim tab" } else { "Ghim tab" }),
                 Item::new(
-                    "pin",
-                    if t.pin {
-                        "Bỏ giữ tab"
+                    if t.muted { "muted" } else { "speaker" },
+                    if t.muted {
+                        "Bật tiếng tab"
                     } else {
-                        "Giữ khi đã tải"
+                        "Tắt tiếng tab"
                     },
                 ),
-                Item::new("close", "Đóng tab"),
+                Item::new("copy", "Nhân đôi tab"),
+                Item::new("tabs", "Chuyển sang cửa sổ mới"),
+                Item::new(
+                    "close",
+                    if t.pin {
+                        "Bỏ ghim để đóng"
+                    } else {
+                        "Đóng tab"
+                    },
+                ),
                 Item::new("trash", "Đóng các tab khác…").danger(),
             ],
         );
         match flyout::show(self.hwnd(), self.dark, Anchor::Pointer, &menu) {
-            Some(0) => {
-                self.tabs[i].pin = !self.tabs[i].pin;
-                self.redraw();
-            }
-            Some(1) => {
+            Some(0) => self.toggle_pin(i),
+            Some(1) => self.toggle_mute(i),
+            Some(2) => self.duplicate(i),
+            Some(3) => self.detach(i),
+            Some(4) if !self.tabs[i].pin => {
                 let _ = self.proxy.send_event(Ev::Cmd(format!("close:{i}")));
             }
-            Some(2)
+            Some(5)
                 if ask(
                     self.hwnd(),
                     "Đóng các tab khác? Dữ liệu chưa lưu có thể mất.",
@@ -364,19 +374,21 @@ impl App {
                 )
             })
             .collect();
-        for port in radar() {
-            let url = format!("http://127.0.0.1:{port}/");
+        for endpoint in radar::listeners() {
+            let url = format!("http://{endpoint}/");
             items.push(Choice::new(
-                &format!("Localhost · {port}"),
+                &format!("Localhost · {}", endpoint.port()),
                 &url,
-                Target::History(url.clone()),
+                Target::Listener(url.clone()),
                 false,
             ));
         }
         let index = Switcher::new(items, &self.bookmarks, &self.history);
         match quick::show(self.hwnd(), index, self.dark, self.window.scale_factor()) {
             Some(Target::Tab(i)) => self.select(i),
-            Some(Target::History(url) | Target::Bookmark(url)) => self.go(&url),
+            Some(Target::Listener(url) | Target::History(url) | Target::Bookmark(url)) => {
+                self.go(&url)
+            }
             None => {}
         }
     }

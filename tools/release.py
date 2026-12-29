@@ -200,6 +200,29 @@ def build_macos(env: dict[str, str], py: str, ver: str) -> list[Path]:
     return [*outputs, generated]
 
 
+def sync_cask(env: dict[str, str], ver: str, revision: str) -> str:
+    """Keep the tap and the tag on the same checked, freshly packaged bytes."""
+    ensure_clean_git(env)
+    head = ["git", "rev-parse", "HEAD"]
+    if run(head, env=env, capture=True).strip() != revision:
+        raise SystemExit("HEAD changed during packaging")
+    generated = (DIST_DIR / "hasaki-browser.rb").read_bytes()
+    expected = render_cask(ver, DIST_DIR / f"Hasaki-{ver}-macOS-arm64.zip",
+                           DIST_DIR / f"Hasaki-{ver}-macOS-x86_64.zip").encode("utf-8")
+    if generated != expected:
+        raise SystemExit("Generated cask differs from the packaged ZIPs")
+    path = "Casks/hasaki-browser.rb"
+    target = BROWSER_DIR / path
+    if target.read_bytes() == generated:
+        return revision
+    target.write_bytes(generated)
+    run(["git", "commit", "-m", f"release: pin Homebrew packages for Hasaki {ver}", "--", path], env=env)
+    ensure_clean_git(env)
+    revision = run(head, env=env, capture=True).strip()
+    run(["git", "push", "origin", "HEAD:refs/heads/main"], env=dict(env, HASAKI_SKIP_RELEASE="1"))
+    return revision
+
+
 def sign_windows(exe: Path, env: dict[str, str]) -> None:
     pfx = env.get("HASAKI_WIN_SIGN_PFX")
     dlib = env.get("HASAKI_TRUSTED_SIGNING_DLIB")
@@ -290,6 +313,9 @@ def checksum_assets(files: list[Path], env: dict[str, str]) -> list[Path]:
 def write_notes(ver: str, revision: str, plat: str, files: list[Path], env: dict[str,str]) -> Path:
     lines = [release_title(ver, plat), "", f"Source revision: {revision}", "",
              "Đối chiếu SHA256SUMS.txt trước khi cài. Chỉ sử dụng gói đúng hệ điều hành và kiến trúc."]
+    highlights = BROWSER_DIR / "docs" / "releases" / f"{ver}.md"
+    if highlights.is_file():
+        lines.extend(["", highlights.read_text(encoding="utf-8").strip(), "", "### Cài đặt", ""])
     if plat in ("all", "windows"):
         lines.append("Windows x64 cần WebView2 Evergreen. Hai ZIP Windows chứa cùng gio.exe.")
         if env.get("HASAKI_WIN_SIGN_PFX") or env.get("HASAKI_TRUSTED_SIGNING_DLIB"):
@@ -440,6 +466,8 @@ def main() -> None:
         files.extend(build_macos(env, py, ver))
 
     files = checksum_assets(files, env)
+    if args.bump and args.push and args.publish and plat in ("all", "macos"):
+        revision = sync_cask(env, ver, revision)
     notes = write_notes(ver, revision, plat, files, env)
     print(f"=== Verified {len(files)} packages; notes at {notes} ===", flush=True)
 

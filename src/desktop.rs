@@ -44,13 +44,17 @@ pub struct Tab {
     id: Id,
     opener: Option<Id>,
     container: Option<String>,
-    warm: bool,
+    pub warm: bool,
     generation: u64,
     pub view: Option<WebView>,
     pub url: String,
     submitted: Option<Box<str>>,
     title: String,
     pub pin: bool,
+    pub muted: bool,
+    pub audible: bool,
+    pub zoom: u32,
+    detaching: bool,
     pub loading: bool,
     navigation: u64,
     icon_epoch: u64,
@@ -92,6 +96,7 @@ enum Ev {
     Dock(u64, dock::Message),
     Cmd(String),
     External(String),
+    Detached(Id, String, bool),
     Key(Id, String),
     Source(Id),
     Blocked(Id),
@@ -100,11 +105,13 @@ enum Ev {
     IconChanged(Id),
     Icon(Id, u64, Vec<u8>),
     Frame,
+    Audio(Id),
+    Zoom(Id, u32),
     Change(FrameChange),
     Dismiss,
     Activity(bool, bool),
     ProcessExit(Id, bool),
-    Suggest(bool),
+    Suggest(bool, isize),
     Pick(usize, usize),
     New(Id, String, bool),
     Popup(Id),
@@ -119,14 +126,7 @@ enum Ev {
     Warm(Id, u64, bool),
     Capture(Id, u64, String),
     Probe(Id, u64, String),
-    DlStart(Id, String, PathBuf),
-    DlDone(Id, String, Option<PathBuf>, bool),
-}
-struct Download {
-    id: Id,
-    url: String,
-    path: PathBuf,
-    status: &'static str,
+    Downloads,
 }
 pub struct App {
     dock: Option<Box<dock::Dock>>,
@@ -137,6 +137,7 @@ pub struct App {
     tips: tips::Tips,
     restore_edit: bool,
     dropdown: omni::Dropdown,
+    inline: Option<suggest::Completion>,
     pub bookmarks: Vec<Entry>,
     pub show_marks: bool,
     pub mouse: (i32, i32),
@@ -144,15 +145,19 @@ pub struct App {
     minimized: Option<Instant>,
     eco: bool,
     dual: Option<WebView>,
+    split: scene::Split,
     ctx: WebContext,
     proxy: EventLoopProxy<Ev>,
     next_id: Id,
     history: Vec<Entry>,
     history_cleared: Option<std::time::SystemTime>,
     downloads: Vec<Download>,
+    incoming: Rc<RefCell<Vec<Download>>>,
+    download_due: Option<Instant>,
     dir: PathBuf,
     hits: Vec<Hit>,
-    closed: Vec<String>,
+    closed: session::Closed,
+    session: Option<session::Store>,
     pub limit: usize,
     pub budget: usize,
     pub dark: bool,
@@ -217,6 +222,10 @@ fn shortcut(v: u32, ctrl: bool, alt: bool, shift: bool) -> Option<String> {
             74 => "downloads",
             82 if shift => "hard",
             70 if shift => "fe",
+            70 => "find",
+            187 | 107 => "zoom-in",
+            189 | 109 => "zoom-out",
+            48 | 96 => "zoom-reset",
             82 => "reload",
             75 if shift => "vault",
             75 => "quick",
@@ -259,6 +268,9 @@ fn playing(v: &WebView) -> bool {
             || b.as_bool()
     }
 }
+include!("tabs.rs");
+include!("downloads.rs");
+include!("web_controls.rs");
 include!("actions.rs");
 include!("motion.rs");
 include!("tab_events.rs");
@@ -359,7 +371,7 @@ impl App {
     fn bounds(&self) -> Rect {
         let area = self.page_area();
         self.web_rect(if self.dual.is_some() {
-            scene::split_mobile(area).0
+            self.split.bounds(area).0
         } else {
             area
         })
@@ -372,7 +384,7 @@ impl App {
             let _ = panel.set_bounds(self.panel_bounds());
         }
         if let Some(v) = &self.dual {
-            let _ = v.set_bounds(self.web_rect(scene::split_mobile(self.page_area()).1));
+            let _ = v.set_bounds(self.web_rect(self.split.bounds(self.page_area()).1));
         }
         if let Some(v) = self.view() {
             let _ = v.set_bounds(self.bounds());
@@ -421,7 +433,7 @@ impl App {
     fn recent_enabled(&self) -> bool {
         self.measurement.is_none() && !self.urban_enabled() && !self.urban_panel
     }
-    fn suggest(&mut self, focus: bool) {
+    fn suggest(&mut self, focus: bool, serial: isize) {
         if !self.addr.editing() || unsafe { GetForegroundWindow() } != self.hwnd() {
             self.dropdown.hide();
             return;
@@ -434,11 +446,16 @@ impl App {
         };
         let rows = if self.recent_enabled() {
             self.sync_history_clear();
-            crate::privacy::recent(&self.dir)
-                .load()
-                .unwrap_or_default()
-                .suggest(query, &self.history, &self.bookmarks)
+            let recent = crate::privacy::recent(&self.dir).load().unwrap_or_default();
+            if !focus {
+                self.inline = (serial != 0)
+                    .then(|| recent.inline(query, &self.history, &self.bookmarks))
+                    .flatten()
+                    .filter(|c| self.addr.complete(serial, query, &c.display));
+            }
+            recent.suggest(query, &self.history, &self.bookmarks)
         } else {
+            self.inline = None;
             suggest::suggest(query, &[], &self.bookmarks)
         };
         self.dropdown
@@ -493,11 +510,14 @@ impl App {
             );
         }
     }
+    pub fn strip_layout(&self) -> scene::StripLayout {
+        scene::StripLayout::new(self.size().0, self.tabs.len(), self.pins())
+    }
     fn layout(&mut self) {
         self.dropdown.hide();
         let (w, _, d) = self.size();
         if self.drag.is_none() {
-            self.first = scene::first_visible(w, self.tabs.len(), self.active, self.first);
+            self.first = self.strip_layout().reveal(self.active, self.first);
         }
 
         let center = if self.tab().url.is_empty() {
@@ -515,6 +535,7 @@ impl App {
             self.urban_enabled() || self.installing,
             self.updates.badge(),
             center,
+            self.tab().zoom,
         );
         self.position_views(false);
         self.redraw();
@@ -547,6 +568,10 @@ impl App {
             submitted: None,
             title: String::new(),
             pin: false,
+            muted: false,
+            audible: false,
+            zoom: 100,
+            detaching: false,
             loading: false,
             navigation: 0,
             icon_epoch: 0,
@@ -594,7 +619,7 @@ impl App {
             ));
         }
         let p = || self.proxy.clone();
-        let (p2, p4) = (p(), p());
+        let p2 = p();
         let local_html = url.starts_with("file:///").then(|| url.to_owned());
         let trusted_panel = filtering::extension_url(url);
         if trusted_panel
@@ -634,6 +659,7 @@ impl App {
         let new_environment = env.is_none();
         let mut b = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_bounds(bounds)
+            .with_background_color(background(self.dark))
             .with_focused(false)
             .with_visible(false)
             .with_hotkeys_zoom(true)
@@ -672,10 +698,6 @@ impl App {
             })
             .with_document_title_changed_handler(move |s| {
                 let _ = p2.send_event(Ev::Title(id, clean_label(&s)));
-            })
-            // Wry defaults to handled. watch_popups owns the sole deferral.
-            .with_download_completed_handler(move |url, path, ok| {
-                let _ = p4.send_event(Ev::DlDone(id, url, path, ok));
             });
         if ai_enabled() {
             b = b.with_initialization_script(format!(
@@ -692,6 +714,21 @@ impl App {
             b = b.with_environment(e)
         }
         let v = b.build_as_child(&self.window)?;
+        set_background(&v, self.dark);
+        if !trusted_panel {
+            let tab = &self.tabs[tab];
+            let _ = watch_controls(&v, id, self.proxy.clone());
+            if tab.muted {
+                unsafe {
+                    core(&v)?.cast::<ICoreWebView2_8>()?.SetIsMuted(true)?;
+                }
+            }
+            if tab.zoom != 100 {
+                unsafe {
+                    v.controller().SetZoomFactor(f64::from(tab.zoom) / 100.)?;
+                }
+            }
+        }
         attach(&v, id, self.proxy.clone())?;
         if !trusted_panel {
             tab_events(&v, id, self.proxy.clone())?;
@@ -722,26 +759,7 @@ impl App {
                 let _ = notifier.send_event(Ev::Blocked(id));
             })?;
         }
-        // Observe the runtime's download UI, leaving all of its prompts in place.
-        let pd = self.proxy.clone();
-        let mut token = 0;
-        unsafe {
-            core(&v)?.cast::<ICoreWebView2_4>()?.add_DownloadStarting(
-                &webview2_com::DownloadStartingEventHandler::create(Box::new(move |_, a| {
-                    if let Some(a) = a {
-                        let mut url = windows_core::PWSTR::null();
-                        let mut path = windows_core::PWSTR::null();
-                        a.DownloadOperation()?.Uri(&mut url)?;
-                        let url = webview2_com::take_pwstr(url);
-                        a.ResultFilePath(&mut path)?;
-                        let path = webview2_com::take_pwstr(path);
-                        let _ = pd.send_event(Ev::DlStart(id, url, path.into()));
-                    }
-                    Ok(())
-                })),
-                &mut token,
-            )?;
-        }
+        self.watch_downloads(&v, id)?;
         if !isolated
             && !ai_enabled()
             && !self.addons.dictionary_off
@@ -783,6 +801,7 @@ impl App {
             }
             let notifier = self.proxy.clone();
             unsafe {
+                let mut token = 0;
                 core(&v)?.add_NavigationCompleted(
                     &webview2_com::NavigationCompletedEventHandler::create(Box::new(
                         move |_, args| {
@@ -839,6 +858,7 @@ impl App {
         }
         self.active = i;
         self.tabs[i].warm = false;
+        self.inline = None;
         self.restore_edit = false;
         self.addr.centered = self.tab().url.is_empty();
         self.layout();
@@ -907,6 +927,15 @@ impl App {
         }
         self.dark = dark;
         self.sync_native_theme();
+        for view in self
+            .tabs
+            .iter()
+            .filter_map(|t| t.view.as_ref())
+            .chain(self.dual.iter())
+            .chain(self.panel.as_ref().map(|(_, v)| v))
+        {
+            set_background(view, dark);
+        }
         if let Some(dock) = &self.dock {
             dock.theme(dark);
         }
@@ -942,7 +971,11 @@ impl App {
     }
     fn close_tab(&mut self, i: usize) -> bool {
         self.finish_drag(true);
-        if i >= self.tabs.len() || self.tabs[i].closing() {
+        if i >= self.tabs.len()
+            || self.tabs[i].closing()
+            || self.tabs[i].pin
+            || self.tabs[i].detaching
+        {
             return true;
         }
         if self.tabs.iter().filter(|t| !t.closing()).count() == 1 {
@@ -957,11 +990,16 @@ impl App {
                 return true;
             }
         }
+        if self.tabs[i].opener.is_none() && !ai_enabled() {
+            let slot = self.tabs[..i].iter().filter(|t| !t.closing()).count();
+            self.closed.push(slot, self.tabs[i].snapshot());
+        }
         if i == self.active && self.dock.take().is_some() {
             self.layout();
         }
         if !animations_enabled() {
             if self.tabs.len() == 1 {
+                self.tabs.clear();
                 return false;
             }
             self.remove_tab(i);
@@ -983,15 +1021,7 @@ impl App {
             self.dock.take();
         }
         let t = self.tabs.remove(i);
-        self.first = self
-            .first
-            .min(self.tabs.len().saturating_sub(visible_rows(self.size().0)));
-        if t.opener.is_none() && !private_page(&t.url) {
-            self.closed.push(t.url.clone());
-            if self.closed.len() > 20 {
-                self.closed.remove(0);
-            }
-        }
+        self.first = self.first.min(self.strip_layout().last());
         let parent = t.opener.and_then(|id| self.idx(id));
         drop(t);
         debug_assert!(!self.tabs.is_empty());
@@ -1112,14 +1142,13 @@ impl App {
     }
     fn protected(&self, t: &Tab) -> bool {
         t.pin
+            || t.detaching
+            || t.audible
             || t.opener.is_some()
             || self.tabs.iter().any(|child| child.opener == Some(t.id))
             || t.loading
             || t.hold.is_some_and(|end| end > Instant::now())
-            || self
-                .downloads
-                .iter()
-                .any(|d| d.id == t.id && d.status == "Đang tải")
+            || self.downloads.iter().any(|d| d.id == t.id && d.running())
             || matches!(
                 origin(&t.url).as_deref(),
                 Some(
@@ -1192,7 +1221,7 @@ impl App {
         if let Ok(y) = value.parse::<u32>() {
             t.scroll = y;
             // Dropping Wry's child closes ICoreWebView2Controller and its HWND.
-            t.favicon = None;
+            t.audible = false;
             t.view.take();
             self.redraw();
         } else {
@@ -1287,6 +1316,7 @@ impl App {
         self.history_cleared = cleared;
         self.dropdown.hide();
         self.history.clear();
+        self.inline = None;
         self.closed.clear();
         for tab in &mut self.tabs {
             tab.submitted = None;
@@ -1294,7 +1324,9 @@ impl App {
         self.dirty_history = false;
     }
     fn clear_history(&mut self) {
-        let result = crate::privacy::clear_history(&self.dir);
+        let session_result = session::Store::clear(&self.dir);
+        let result =
+            crate::privacy::clear_history(&self.dir).and(session_result.map_err(Into::into));
         self.reset_history(crate::privacy::recent(&self.dir).cleared_at());
         if result.is_err() {
             info(
@@ -1406,7 +1438,7 @@ impl App {
                 }
                 self.trim(false);
             }
-            Some(5) => self.tabs[self.active].pin = !pin,
+            Some(5) => self.toggle_pin(self.active),
             Some(6) => self.trim(true),
             Some(8) => info(
                 self.hwnd(),
@@ -1490,13 +1522,18 @@ impl App {
         }
         if c == "up" || c == "down" {
             if !self.dropdown.visible() {
-                self.suggest(true);
+                self.suggest(true, 0);
             }
             self.dropdown.step(c == "up");
             return true;
         }
-        let target = if c == "enter" {
-            self.dropdown.selected()
+        let target = if matches!(c, "enter" | "submit") {
+            self.dropdown.selected().or_else(|| {
+                self.inline
+                    .take()
+                    .filter(|c| c.display == self.addr.text())
+                    .map(|c| c.url)
+            })
         } else {
             None
         };
@@ -1536,6 +1573,17 @@ impl App {
                 }
             }
             "fe" => self.fe_menu(),
+            "zoom-in" => self.zoom_by(1),
+            "zoom-out" => self.zoom_by(-1),
+            "zoom-reset" => self.zoom_by(0),
+            "find" => {
+                if let Some(v) = self.view() {
+                    let _ = v.focus();
+                    if show_find(v).is_err() {
+                        info(h, "Hãy cập nhật WebView2 Evergreen để tìm trên trang.")
+                    }
+                }
+            }
             "hard" => self.fe("hard"),
             "submit" if !self.addr.centered || self.addr.text().trim().is_empty() => {
                 return self.cmd("search");
@@ -1617,7 +1665,7 @@ impl App {
                 self.addr.centered = c == "search" && self.tab().url.is_empty();
                 self.layout();
                 self.addr.focus();
-                self.suggest(true);
+                self.suggest(true, 0);
             }
             "go" => self.go(arg),
             "back" | "forward" => {
@@ -1686,39 +1734,7 @@ impl App {
                 }
             }
             "history" | "bookmarks" => self.navigate_menu(c == "history"),
-            "downloads" => {
-                if self.downloads.is_empty() {
-                    info(h, "Chưa tải tệp nào trong phiên này.")
-                } else {
-                    let items = self
-                        .downloads
-                        .iter()
-                        .rev()
-                        .take(40)
-                        .map(|d| {
-                            format!(
-                                "{}   ·   {}",
-                                d.status,
-                                d.path.file_name().unwrap_or_default().to_string_lossy()
-                            )
-                        })
-                        .collect::<Vec<_>>();
-                    if let Some(i) = choose(h, self.dark, "Tệp tải về", "downloads", &items) {
-                        let d = &self.downloads[self.downloads.len() - 1 - i];
-                        if d.status == "Xong"
-                            && d.path.is_file()
-                            && let Some(dir) = d.path.parent()
-                            && let Some(windir) = std::env::var_os("WINDIR")
-                        {
-                            let _ = std::process::Command::new(
-                                PathBuf::from(windir).join("explorer.exe"),
-                            )
-                            .arg(dir)
-                            .spawn();
-                        }
-                    }
-                }
-            }
+            "downloads" => self.show_downloads(),
             "close" => return self.close_tab(arg.parse().unwrap_or(self.active)),
             "next" => self.select((self.active + 1) % n),
             "prev" => self.select((self.active + n - 1) % n),
@@ -1753,11 +1769,8 @@ impl App {
                 }
             }
             "new" => self.new_tab(String::new()),
-            "restore" => {
-                if let Some(url) = self.closed.pop() {
-                    self.new_tab(url)
-                }
-            }
+            "restore" => self.restore_closed(),
+            "mute" => self.toggle_mute(arg.parse().unwrap_or(self.active)),
             "vault" => self.passwords(),
             "ram" => self.ram(),
             "update" if self.measurement.is_none() => self.download_release(),
@@ -1853,7 +1866,17 @@ impl App {
             }
             Ev::Change(FrameChange::ProfileLabel) => self.reload_profile_label(),
             Ev::Change(FrameChange::CaptureLost) => self.finish_drag(true),
-            Ev::Change(FrameChange::TabRelease(px)) => {
+            Ev::Change(FrameChange::TabRelease(px, py)) => {
+                let y = (py as f64 / self.window.scale_factor()).round() as i32;
+                if let Some(index) = self
+                    .drag
+                    .as_ref()
+                    .and_then(|d| d.tear_off(y, self.tabs.len()))
+                {
+                    self.finish_drag(true);
+                    self.detach(index);
+                    return true;
+                }
                 if let Some(drag) = &mut self.drag {
                     let x = (px as f64 / self.window.scale_factor()).round() as i32;
                     drag.queue(x);
@@ -1938,12 +1961,13 @@ impl App {
             Ev::Warm(id, g, ok) => {
                 if let Some(i) = self.idx(id) {
                     let t = &mut self.tabs[i];
-                    t.warm = ok && i != self.active && t.generation == g;
+                    t.warm = ok && !t.pin && i != self.active && t.generation == g;
                     if !t.warm
                         && let Some(v) = &t.view
                     {
                         resume(v);
                     }
+                    self.repaint_strip(false);
                 }
             }
             Ev::Capture(id, nav, raw) => {
@@ -1979,15 +2003,31 @@ impl App {
             Ev::Dismiss => self.dropdown.hide(),
             Ev::Activity(active, edit) => self.activity(active, edit),
             Ev::ProcessExit(id, browser) => self.process_exit(id, browser),
-            Ev::Suggest(focus) => {
+            Ev::Suggest(focus, serial) => {
                 if !focus || !self.addr.centered {
-                    self.suggest(focus);
+                    self.suggest(focus, serial);
                 }
             }
             Ev::Pick(i, serial) => {
                 if let Some(url) = self.dropdown.pick(i, serial) {
                     self.dropdown.hide();
                     self.go(&url);
+                }
+            }
+            Ev::Detached(id, url, ok) => {
+                self.finish_drag(true);
+                if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+                    self.tabs[i].detaching = false;
+                    if !ok {
+                        info(self.hwnd(), "Không tách được cửa sổ. Tab gốc được giữ lại.");
+                    } else if self.tabs[i].url == url
+                        && self.tabs.iter().filter(|t| !t.closing()).count() > 1
+                        && !self.downloads.iter().any(|d| d.id == id && d.running())
+                        && !self.tabs[i].closing()
+                    {
+                        self.remove_tab(i);
+                        self.layout();
+                    }
                 }
             }
             Ev::External(url) => {
@@ -2002,6 +2042,15 @@ impl App {
                 self.new_tab(url);
             }
             Ev::Frame => return self.advance_frames(false),
+            Ev::Audio(id) => self.update_audio(id),
+            Ev::Zoom(id, percent) => {
+                if let Some(i) = self.idx(id) {
+                    self.tabs[i].zoom = percent;
+                    if self.active == i {
+                        self.layout();
+                    }
+                }
+            }
             Ev::IconChanged(id) => self.fetch_icon(id),
             Ev::Icon(id, epoch, bytes) => {
                 if let Some(i) = self.idx(id)
@@ -2082,24 +2131,7 @@ impl App {
                     self.update();
                 }
             }
-            Ev::DlStart(id, url, path) => self.downloads.push(Download {
-                id,
-                url,
-                path,
-                status: "Đang tải",
-            }),
-            Ev::DlDone(id, url, path, ok) => {
-                if let Some(d) = self
-                    .downloads
-                    .iter_mut()
-                    .find(|d| d.id == id && d.url == url && d.status == "Đang tải")
-                {
-                    d.status = if ok { "Xong" } else { "Không hoàn tất" };
-                    if let Some(path) = path {
-                        d.path = path;
-                    }
-                }
-            }
+            Ev::Downloads => self.poll_downloads(),
         }
         true
     }
@@ -2131,7 +2163,10 @@ pub fn run() {
                         return true;
                     }
                     omni::REFRESH => {
-                        let _ = p.send_event(Ev::Suggest(msg.wParam == EN_SETFOCUS as usize));
+                        let _ = p.send_event(Ev::Suggest(
+                            msg.wParam == EN_SETFOCUS as usize,
+                            msg.lParam,
+                        ));
                         return true;
                     }
                     omni::DISMISS => {
@@ -2155,7 +2190,7 @@ pub fn run() {
                     | WM_NCMBUTTONDOWN
             ) {
                 if msg.hwnd == edit.get() {
-                    let _ = p.send_event(Ev::Suggest(true));
+                    let _ = p.send_event(Ev::Suggest(true, 0));
                 } else if msg.hwnd == GetParent(edit.get())
                     || IsChild(GetParent(edit.get()), msg.hwnd) != 0
                 {
@@ -2375,6 +2410,16 @@ pub fn run() {
             }
         }
     };
+    let detached = named && std::env::args().nth(3).as_deref() == Some("--detached-tab");
+    let session =
+        if measurement.is_none() && !ai_enabled() && std::env::var_os("GIO_SMOKE_TEST").is_none() {
+            session::Store::open(&dir, |bytes, seal| {
+                vault::protect(bytes, seal).map_err(std::io::Error::other)
+            })
+            .ok()
+        } else {
+            None
+        };
     let mut app = App {
         dock: None,
         dock_generation: 0,
@@ -2386,10 +2431,12 @@ pub fn run() {
         tips: tips::Tips::new(h),
         restore_edit: false,
         dropdown: omni::Dropdown::new(h),
+        inline: None,
         proxy: events.create_proxy(),
         minimized: None,
         eco: false,
         dual: None,
+        split: scene::Split::Half,
         ctx: WebContext::new(Some(if ai_enabled() {
             dir.join("automation")
         } else {
@@ -2430,8 +2477,11 @@ pub fn run() {
         mouse: (-1, -1),
         hits: vec![],
         downloads: vec![],
+        incoming: Rc::default(),
+        download_due: None,
         dir,
-        closed: vec![],
+        closed: session::Closed::default(),
+        session,
         limit,
         ram_due: Instant::now(),
         ram_mb: None,
@@ -2441,7 +2491,11 @@ pub fn run() {
         addons,
         dirty_history: false,
     };
-    if let Some(s) = &app.measurement {
+    let mut initial = 0;
+    if detached {
+        let Some(tab) = read_detached() else { return };
+        app.append_saved(tab);
+    } else if let Some(s) = &app.measurement {
         let url = s.url.clone();
         for _ in 0..measure::TABS {
             app.push(url.clone());
@@ -2469,6 +2523,21 @@ pub fn run() {
             }
         }
     }
+    if !detached
+        && !app.urban_enabled()
+        && let Some(snapshot) = app.session.as_ref().and_then(|store| store.load(&app.dir))
+    {
+        let requested = std::mem::take(&mut app.tabs);
+        initial = if requested.is_empty() {
+            snapshot.active
+        } else {
+            snapshot.tabs.len()
+        };
+        for tab in snapshot.tabs {
+            app.append_saved(tab);
+        }
+        app.tabs.extend(requested);
+    }
     if app.tabs.is_empty() {
         app.push(if ai_enabled() {
             "http://localhost:5173/".into()
@@ -2478,7 +2547,20 @@ pub fn run() {
     }
     app.sync_native_theme();
     app.window.set_visible(true);
-    app.select(0);
+    app.select(initial);
+    if detached {
+        use std::io::Write;
+        if !app.tab().url.is_empty() && app.view().is_none() {
+            return;
+        }
+        if std::io::stdout()
+            .write_all(&[1])
+            .and_then(|_| std::io::stdout().flush())
+            .is_err()
+        {
+            return;
+        }
+    }
     if app.measurement.is_some() {
         for index in 1..measure::TABS {
             app.select(index);
@@ -2536,18 +2618,23 @@ pub fn run() {
                 ..
             } => {
                 if app.drag.is_none() && (0..scene::STRIP).contains(&app.mouse.1) {
-                    let dy = match delta {
-                        tao::event::MouseScrollDelta::LineDelta(_, y) => y,
-                        tao::event::MouseScrollDelta::PixelDelta(p) => p.y as f32,
-                        _ => 0.0,
+                    let (dx, dy) = match delta {
+                        tao::event::MouseScrollDelta::LineDelta(x, y) => (x, y),
+                        tao::event::MouseScrollDelta::PixelDelta(p) => (p.x as f32, p.y as f32),
+                        _ => (0., 0.),
                     };
-                    let last = app.tabs.len().saturating_sub(visible_rows(app.size().0));
-                    app.first = if dy > 0.0 {
-                        app.first.saturating_sub(2)
-                    } else {
-                        (app.first + 2).min(last)
-                    };
-                    app.redraw();
+                    let step = if dx.abs() > dy.abs() { dx } else { dy };
+                    let last = app.strip_layout().last();
+                    if step != 0.0 {
+                        let next = app
+                            .first
+                            .saturating_add_signed(if step > 0.0 { -1 } else { 1 })
+                            .min(last);
+                        if next != app.first {
+                            app.first = next;
+                            app.repaint_strip(false);
+                        }
+                    }
                 }
                 true
             }
@@ -2631,8 +2718,10 @@ pub fn run() {
                             app.new_tab(row.url.clone());
                         }
                         true
-                    } else if button == MouseButton::Right && s.starts_with("tab:") {
-                        if let Ok(i) = s[4..].parse() {
+                    } else if button == MouseButton::Right
+                        && (s.starts_with("tab:") || s.starts_with("mute:"))
+                    {
+                        if let Some(i) = s.split_once(':').and_then(|(_, i)| i.parse().ok()) {
                             app.tabs_context(i);
                         }
                         true
@@ -2654,6 +2743,7 @@ pub fn run() {
             app.finish_drag(true);
             app.dock.take();
             app.stop_frames();
+            app.save_session();
             app.flush();
             if let Some(c) = app.clip.take() {
                 c.clear(app.hwnd());
@@ -2661,6 +2751,9 @@ pub fn run() {
             *flow = ControlFlow::Exit;
         } else {
             app.tick();
+            if app.download_due.is_some_and(|t| Instant::now() >= t) {
+                app.poll_downloads()
+            }
             if app.updates.due.is_some_and(|at| Instant::now() >= at) {
                 app.check_release(false);
             }
@@ -2683,6 +2776,7 @@ pub fn run() {
             };
             *flow = wake
                 .into_iter()
+                .chain(app.download_due)
                 .chain(app.updates.due)
                 .chain(app.sample_ram())
                 .min()
@@ -2736,6 +2830,19 @@ mod event_tests {
                 shell_key(in_edit, VK_F12.into(), false, false, false).as_deref(),
                 Some("devtools")
             );
+            for (vk, shift, command) in [
+                (VK_T, true, "restore"),
+                (VK_F, false, "find"),
+                (VK_F, true, "fe"),
+                (VK_OEM_PLUS, false, "zoom-in"),
+                (VK_OEM_MINUS, false, "zoom-out"),
+                (VK_0, false, "zoom-reset"),
+            ] {
+                assert_eq!(
+                    shell_key(in_edit, vk.into(), true, false, shift).as_deref(),
+                    Some(command)
+                );
+            }
             for (vk, command) in [
                 (VK_L, "focus"),
                 (VK_K, "quick"),

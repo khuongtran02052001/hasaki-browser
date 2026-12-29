@@ -232,8 +232,15 @@ pub fn history_url(s: &str) -> Option<String> {
         return None;
     }
     let mut u = web(s)?;
-    if u.scheme() != "https"
-        || u.path().len() > 360
+    if u.scheme() != "https" || sensitive_path(&u) {
+        return None;
+    }
+    u.set_query(None);
+    u.set_fragment(None);
+    Some(u.into())
+}
+fn sensitive_path(u: &Url) -> bool {
+    u.path().len() > 360
         || u.path().contains('%')
         || [
             "password", "verify", "reset", "token", "checkout", "oauth", "callback", "login",
@@ -242,12 +249,6 @@ pub fn history_url(s: &str) -> Option<String> {
         .iter()
         .any(|v| u.path().to_lowercase().contains(v))
         || u.path().split('/').any(|p| p.len() > 48)
-    {
-        return None;
-    }
-    u.set_query(None);
-    u.set_fragment(None);
-    Some(u.into())
 }
 pub fn queue_url(input: &str, known: impl Iterator<Item = impl AsRef<str>>) -> Option<String> {
     let url = to_url(input)?;
@@ -286,6 +287,8 @@ pub fn dictionary_root<'a>(root: &'a Path, profile: &'a Path) -> &'a Path {
 pub mod figma;
 pub mod filtering;
 pub mod profile;
+pub mod radar;
+pub mod session;
 pub mod suggest;
 pub mod switcher;
 pub mod theme;

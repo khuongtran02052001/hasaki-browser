@@ -10,6 +10,8 @@ fn layout<'a>(w: i32, h: i32, dark: bool, compact: bool, pane: i32) -> Frame<'a>
             index,
             name: "Tài liệu".into(),
             sleeping: false,
+            muted: false,
+            audible: false,
             pin: false,
             loading: false,
             favicon: false,
@@ -37,6 +39,8 @@ fn layout<'a>(w: i32, h: i32, dark: bool, compact: bool, pane: i32) -> Frame<'a>
         maximized: false,
         blocked: 0,
         blocking: true,
+        zoom: 100,
+        downloads: None,
         ram: None,
         dark,
         home: true,
@@ -769,4 +773,33 @@ fn split_view_and_docked_edges_are_exact_at_fractional_dpi() {
             }
         }
     }
+}
+
+#[test]
+fn pinned_tabs_protect_against_close_and_surface_audio_controls() {
+    let mut f = layout(1250, 800, true, false, 0);
+    f.tabs[0].pin = true;
+    f.tabs[0].muted = true;
+    f.tabs[1].audible = true;
+    f.zoom = 125;
+    f.downloads = Some(37);
+    let s = compose(&f);
+    assert!(!s.hits.iter().any(|h| h.1 == "close:0"));
+    assert_eq!(rect(&s, "tab:0").2, PIN_WIDTH);
+    let (x, _, width, _) = rect(&s, "new");
+    let edge = x + width + 2;
+    assert_eq!(frame_hit(f.w, f.h, edge, false, edge - 3, 20), Zone::Client);
+    assert_eq!(frame_hit(f.w, f.h, edge, false, edge, 20), Zone::Caption);
+    assert!(rect(&s, "mute:0").0 < rect(&s, "tab:1").0);
+    assert!(rect(&s, "mute:1").0 > rect(&s, "tab:1").0);
+    assert!(rect(&s, "zoom-reset").2 > 0);
+    assert!(rect(&s, "downloads").2 > 0);
+    f.zoom = 100;
+    f.tabs[1].audible = false;
+    assert!(
+        !compose(&f)
+            .hits
+            .iter()
+            .any(|h| h.1 == "zoom-reset" || h.1 == "mute:1")
+    );
 }

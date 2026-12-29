@@ -6,32 +6,6 @@ fn resume(v: &WebView) {
         }
     }
 }
-fn radar() -> Vec<u16> {
-    let (send, recv) = std::sync::mpsc::channel();
-    let deadline = Instant::now() + Duration::from_millis(9);
-    for port in [3000, 3001, 4173, 4321, 5173, 5174, 8000, 8080, 4200, 9000] {
-        let send = send.clone();
-        let _ = std::thread::Builder::new()
-            .stack_size(128 * 1024)
-            .spawn(move || {
-                if std::net::TcpStream::connect_timeout(
-                    &([127, 0, 0, 1], port).into(),
-                    Duration::from_millis(6),
-                )
-                .is_ok()
-                {
-                    let _ = send.send(port);
-                }
-            });
-    }
-    drop(send);
-    let mut ports = vec![];
-    while let Ok(p) = recv.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        ports.push(p);
-    }
-    ports.sort_unstable();
-    ports
-}
 fn protocol(v: &WebView, name: &str, params: Value, done: impl FnOnce(Value) + 'static) {
     let Ok(c) = core(v) else { return };
     let cb = webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
@@ -146,7 +120,10 @@ impl App {
     fn fe_menu(&mut self) {
         let rows = [
             ("Dev Dock · Console, JSON, Vitals", "dock"),
+            ("Chia đôi · 50/50", "half"),
             ("Chia đôi · Mobile 390 × 844", "dual"),
+            ("Chia đôi · Tablet 768 × 1024", "tablet"),
+            ("Đóng khung phụ", "single"),
             ("Tab container", "container"),
             ("Đo CSS và màu · Esc để tắt", "inspect"),
             ("Chụp toàn trang", "full"),
@@ -193,16 +170,25 @@ impl App {
         if private_page(&url) {
             return;
         }
-        if action == "dual" {
-            if self.dual.take().is_none()
+        if matches!(action, "dual" | "half" | "tablet" | "single") {
+            let preset = match action {
+                "dual" => scene::Split::Mobile,
+                "tablet" => scene::Split::Tablet,
+                _ => scene::Split::Half,
+            };
+            let close = action == "single" || (self.dual.is_some() && self.split == preset);
+            self.dual.take();
+            self.split = preset;
+            if !close
                 && ai_allowed(&url)
-                && self.size().0 > 720
+                && self.page_area().2 > 360
                 && let Some(v) = self.view()
             {
                 let env = v.environment();
-                let bounds = self.web_rect(scene::split_mobile(self.page_area()).1);
+                let bounds = self.web_rect(self.split.bounds(self.page_area()).1);
                 let mut b = WebViewBuilder::new_with_web_context(&mut self.ctx)
                     .with_environment(env)
+                    .with_background_color(background(self.dark))
                     .with_bounds(bounds)
                     .with_navigation_handler(|u| ai_allowed(&u))
                     .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
@@ -212,11 +198,19 @@ impl App {
                 if let Ok(view) = b.build_as_child(&self.window)
                     && crate::privacy::attach(&view).is_ok()
                 {
-                    call(
-                        &view,
-                        "Emulation.setDeviceMetricsOverride",
-                        json!({"width":390,"height":844,"mobile":true,"deviceScaleFactor":1}),
-                    );
+                    set_background(&view, self.dark);
+                    let _ = self.watch_downloads(&view, self.tab().id);
+                    if self.tab().muted {
+                        let _ = core(&view)
+                            .and_then(|c| unsafe { c.cast::<ICoreWebView2_8>()?.SetIsMuted(true) });
+                    }
+                    if let Some((width, height)) = self.split.device() {
+                        call(
+                            &view,
+                            "Emulation.setDeviceMetricsOverride",
+                            json!({"width":width,"height":height,"mobile":true,"deviceScaleFactor":1}),
+                        );
+                    }
                     let _ = view.load_url(&url);
                     self.dual = Some(view);
                 }

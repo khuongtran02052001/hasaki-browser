@@ -1,15 +1,15 @@
-# Hasaki Browser 1.2.3 · Windows và macOS
+# Hasaki Browser 1.2.4 · Windows và macOS
 
 ## Tải, cài đặt và mở lần đầu
 
-[Tất cả tệp của bản 1.2.3](https://github.com/khuongtran02052001/hasaki-browser/releases/tag/browser-v1.2.3) · [Mã SHA-256](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/SHA256SUMS.txt)
+[Tất cả tệp của bản 1.2.4](https://github.com/khuongtran02052001/hasaki-browser/releases/tag/browser-v1.2.4) · [Mã SHA-256](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.4/SHA256SUMS.txt)
 
 Chọn đúng hệ điều hành bên dưới. Nếu tải ZIP, hãy so sánh SHA-256 với dòng có cùng tên tệp trước khi mở. Nếu mã khác nhau hoặc hệ thống báo phát hiện mã độc, **dừng cài đặt**.
 
 ### Windows 10/11 x64
 
-1. Tải [**Hasaki-1.2.3-Windows-x64.zip**](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/Hasaki-1.2.3-Windows-x64.zip). Máy cần [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section). Nếu thiếu, cài **Evergreen Bootstrapper** của Microsoft.
-2. Mở PowerShell trong thư mục chứa ZIP và chạy `Get-FileHash .\Hasaki-1.2.3-Windows-x64.zip -Algorithm SHA256`. So sánh cột **Hash** với mã ở trên, bỏ qua chữ hoa và chữ thường.
+1. Tải [**Hasaki-1.2.4-Windows-x64.zip**](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.4/Hasaki-1.2.4-Windows-x64.zip). Máy cần [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section). Nếu thiếu, cài **Evergreen Bootstrapper** của Microsoft.
+2. Mở PowerShell trong thư mục chứa ZIP và chạy `Get-FileHash .\Hasaki-1.2.4-Windows-x64.zip -Algorithm SHA256`. So sánh cột **Hash** với mã ở trên, bỏ qua chữ hoa và chữ thường.
 3. Nhấp phải vào ZIP → **Extract All…** → chọn thư mục bất kỳ có quyền ghi. Mở thư mục vừa giải nén và nhấp đúp **`gio.exe`**. Đây là tệp duy nhất cần giải nén.
 4. Bản mã nguồn mở này chưa ký Authenticode. Nếu [Windows SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app) hiện **Windows protected your PC**, sau khi xác minh nguồn và mã băm, chọn **More info → Run anyway**. Thường chỉ cần làm một lần cho tệp này. Nếu máy do tổ chức quản lý và không có nút đó, hãy liên hệ quản trị viên. Giữ SmartScreen bật.
 
@@ -30,10 +30,10 @@ Nếu Homebrew báo **untrusted tap**, hãy kiểm tra [nội dung Cask](Casks/h
 
 | Máy Mac | Tệp tải về |
 | --- | --- |
-| Apple Silicon (chip dòng M) | [Hasaki-1.2.3-macOS-arm64.zip](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/Hasaki-1.2.3-macOS-arm64.zip) |
-| Intel | [Hasaki-1.2.3-macOS-x86_64.zip](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.3/Hasaki-1.2.3-macOS-x86_64.zip) |
+| Apple Silicon (chip dòng M) | [Hasaki-1.2.4-macOS-arm64.zip](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.4/Hasaki-1.2.4-macOS-arm64.zip) |
+| Intel | [Hasaki-1.2.4-macOS-x86_64.zip](https://github.com/khuongtran02052001/hasaki-browser/releases/download/browser-v1.2.4/Hasaki-1.2.4-macOS-x86_64.zip) |
 
-Trong Terminal, chạy `shasum -a 256 ~/Downloads/Hasaki-1.2.3-macOS-*.zip` nếu ZIP nằm trong Downloads. Sau khi kiểm tra, nhấp đúp ZIP rồi kéo **Hasaki Browser.app** vào **Applications** (`/Applications`).
+Trong Terminal, chạy `shasum -a 256 ~/Downloads/Hasaki-1.2.4-macOS-*.zip` nếu ZIP nằm trong Downloads. Sau khi kiểm tra, nhấp đúp ZIP rồi kéo **Hasaki Browser.app** vào **Applications** (`/Applications`).
 
 **Mở lần đầu** — Mở Hasaki Browser từ Applications. Bản này ký ad-hoc và chưa được Apple công chứng (notarize). Nếu [Gatekeeper](https://support.apple.com/en-us/102445) chặn vì chưa xác minh được nhà phát triển, sau khi kiểm tra nguồn và SHA-256, chọn **System Settings → Privacy & Security → Open Anyway → Open**. Hoặc dùng lệnh sau cho riêng ứng dụng đã kiểm tra rồi mở lại.
 
@@ -43,13 +43,30 @@ xattr -dr com.apple.quarantine "/Applications/Hasaki Browser.app"
 
 [Phím tắt macOS](#macos) · [Kết quả kiểm tra](HANDOVER.md) · [Cách đóng gói](docs/LOCAL_RELEASE.md)
 
+## Phiên làm việc và tab
+
+Khi đóng cửa sổ, Hasaki lưu phiên riêng cho từng hồ sơ. Lần mở tiếp theo chỉ tải tab đang xem. Chọn một tab nghỉ để tải trang đó. **Ctrl+Shift+T** trên Windows hoặc **⌘⇧T** trên macOS mở lại tab vừa đóng ở vị trí cũ. Có thể lặp lại tối đa 25 lần trong cửa sổ hiện tại.
+
+Hasaki lưu tiêu đề, vị trí, trạng thái ghim, container và địa chỉ HTTP(S) hợp lệ. Bộ lọc bỏ trang riêng tư, đường dẫn đăng nhập nhạy cảm, truy vấn và phần sau dấu #. Với địa chỉ có truy vấn hoặc phần sau dấu #, tiêu đề cũng bị loại. Tệp phiên dùng DPAPI trên Windows và quyền riêng của chủ tài khoản trên macOS. **Xóa lịch sử** xóa cả tệp phiên và danh sách tab vừa đóng. Tab còn mở có thể được lưu lại khi thoát. Phiên không lưu nội dung biểu mẫu hay lịch sử lùi/tiến. Hãy lưu công việc trước khi thoát.
+
+### Thao tác nhanh trên Windows
+
+| Thao tác | Cách dùng |
+| --- | --- |
+| Ghim, nhân đôi, tắt tiếng | Nhấp phải vào tab. Tab ghim nằm ở đầu dải, không tự nghỉ sau khi tải. Bỏ ghim trước khi đóng. Bấm biểu tượng loa trên tab để tắt hoặc bật tiếng. |
+| Tìm và tách tab | Lăn chuột trên dải tab để xem các tab nằm ngoài khung. Khi có từ hai tab, kéo một tab lên hoặc xuống ra khỏi dải rồi thả. Cửa sổ mới mở lại địa chỉ trong cùng hồ sơ. Lưu dữ liệu đang nhập trước khi tách. |
+| Nhập địa chỉ | Nhấn **Ctrl+L** rồi gõ đầu địa chỉ. Nếu đã mở `http://localhost:5173/`, thử gõ `loc`. Enter mở gợi ý, Backspace xóa phần được chọn. |
+| Tìm và thu phóng | **Ctrl+F** tìm trong trang. **Ctrl+=** phóng to, **Ctrl+-** thu nhỏ. **Ctrl+0** hoặc bấm huy hiệu phần trăm để về 100%. |
+| Tải tệp | Bấm nút tải về hoặc **Ctrl+J** để xem tên tệp và tiến độ, hủy lượt tải, mở tệp hoặc thư mục chứa tệp. Chỉ mở tệp từ nguồn tin cậy. |
+
 ## Công cụ frontend trên Windows
 
 Kéo tab để sắp xếp. Trình duyệt lấy vị trí chuột mới nhất theo nhịp 16 ms và dịch các tab bên cạnh. **Ctrl+Shift+D** mở Dev Dock. Chọn trái, dưới hoặc phải để gắn vào vùng web. Chỉ nút tách cửa sổ mới chuyển Dock sang chế độ rời.
 
 **Ctrl+Shift+F** mở menu Frontend. Dùng **Ctrl+Shift+R** để tải lại bỏ cache, **Ctrl+K** để tìm máy chủ local, **Ctrl+Shift+D** để mở Dev Dock. Gõ `fe` trong bộ lọc Console để tìm lỗi và thông báo React, Next.js, Vite, hydration.
 
-- Chia đôi một trang loopback để xem cùng URL trong hai WebView. Khung phụ mô phỏng 390 × 844. Cả hai nhận HMR từ máy chủ. Chọn lại để đóng.
+- Chia đôi một trang loopback để xem cùng URL trong hai WebView. Chọn **50/50**, **Mobile 390 × 844** hoặc **Tablet 768 × 1024**. Cả hai nhận HMR từ máy chủ. Chọn lại cùng chế độ hoặc **Đóng khung phụ** để trở về một trang.
+- **Ctrl+K** đọc bảng TCP LISTEN trên Windows cho `127.0.0.1`, `0.0.0.0` và `::1`. Gõ số cổng để lọc. Danh sách có thể gồm dịch vụ không dùng HTTP. Hasaki chỉ mở địa chỉ khi bạn chọn.
 - Tab container dùng tên 1–24 ký tự ASCII gồm chữ, số hoặc dấu gạch ngang. Cùng tên dùng chung dữ liệu web trong một hồ sơ. Tên khác có kho cookie riêng.
 - Chọn đo CSS rồi di chuột. Giữ Shift để xem nền, nhấn 1/2/3 để sao chép HEX/HSL/OKLCH, E để hút màu khi runtime hỗ trợ, Esc để thoát.
 - Chụp PNG toàn trang hoặc phần tử theo CSS selector vào thư mục hồ sơ. Giới hạn dưới 64 triệu pixel.
@@ -168,7 +185,7 @@ Các tài nguyên HTTPS của nhà cung cấp CAPTCHA được miễn lọc tạ
 1. Khi chuyển sang kho phát hành mới, cài thủ công một lần theo hướng dẫn ở đầu trang.
 2. Cửa sổ thường kiểm tra phiên bản sau 5 giây và mỗi 6 giờ. Khi mất mạng, Hasaki thử lại sau 1 giờ. Mở menu ba chấm → Kiểm tra cập nhật Hasaki để kiểm tra ngay hoặc xem lỗi. Phiên đo RAM không tự kiểm tra.
 3. Khi có bản mới, nút **Cập nhật** có chấm đỏ xuất hiện bên phải thanh địa chỉ. Cửa sổ hẹp chỉ hiện mũi tên và chấm đỏ. Bấm để tải gói Windows x64 từ GitHub. Chờ Hasaki kiểm tra dung lượng, SHA-256 và phiên bản trong tệp chạy.
-4. Lưu nội dung đang soạn và đóng các cửa sổ Hasaki khác. Chọn **Cài đặt và mở lại** để thay tệp chương trình. **Hasaki đóng toàn bộ tab của cửa sổ hiện tại và mở lại với một tab mới.** Chọn **Để sau** hoặc Esc để hủy, giữ cửa sổ và chấm đỏ. Lần bấm sau sẽ tải lại.
+4. Lưu nội dung đang soạn và đóng các cửa sổ Hasaki khác. Chọn **Cài đặt và mở lại** để thay tệp chương trình. Từ 1.2.4, Hasaki lưu phiên trước khi khởi động lại và chỉ tải tab được chọn. Chọn **Để sau** hoặc Esc để hủy, giữ cửa sổ và chấm đỏ. Lần bấm sau sẽ tải lại.
 5. Mở menu ba chấm → Giới thiệu Hasaki Browser để xem phiên bản đã cài. Nếu có lỗi khi thay tệp hoặc khởi động ngay sau khi thay, Hasaki thử khôi phục các tệp cũ. Nếu không khôi phục được, giữ thư mục .gio-update-… chứa bản sao .old và giải nén gói đầy đủ vào một thư mục khác.
 
 Hasaki đọc [GitHub Releases](https://github.com/khuongtran02052001/hasaki-browser/releases) công khai. GitHub nhận địa chỉ IP và phiên bản Hasaki khi kiểm tra. Ứng dụng không yêu cầu token.
@@ -220,7 +237,7 @@ Chưa tích hợp Cambridge. Chuyển sang API sẽ gửi từ tra cho máy ch�
 | Lịch sử, tải về | Ctrl+H, Ctrl+J |
 | Tiện ích, bảo mật, mật khẩu | Ctrl+Shift+E, Ctrl+Shift+P, Ctrl+Shift+K |
 
-Nút RAM hiển thị bộ nhớ của Hasaki và nhóm tiến trình WebView2 trong hồ sơ. Chế độ **Tự động** chọn 1–3 trang theo RAM vật lý còn trống. Có thể chọn cố định 1, 3, 6 hoặc tắt. Bấm chuột phải vào tab để giữ, bấm chuột giữa để đóng. Tab chờ chưa tạo WebView. Tab nghỉ tải lại địa chỉ khi được chọn, có thể mất trạng thái soạn thảo hoặc lịch sử lùi/tiến. Phát hiện sửa biểu mẫu, âm thanh, video và tải tệp chỉ có tính hỗ trợ. Giữ các tab họp, soạn thảo và giao dịch quan trọng.
+Nút RAM hiển thị bộ nhớ của Hasaki và nhóm tiến trình WebView2 trong hồ sơ. Chế độ **Tự động** chọn 1–3 trang theo RAM vật lý còn trống. Có thể chọn cố định 1, 3, 6 hoặc tắt. Nhấp phải để ghim tab, bấm chuột giữa để đóng tab chưa ghim. Tab chờ chưa tạo WebView. Tab nghỉ tải lại địa chỉ khi được chọn, có thể mất trạng thái soạn thảo hoặc lịch sử lùi/tiến. Phát hiện sửa biểu mẫu, âm thanh, video và tải tệp chỉ có tính hỗ trợ. Giữ các tab họp, soạn thảo và giao dịch quan trọng.
 
 ## Đo 20 tab trên Windows
 

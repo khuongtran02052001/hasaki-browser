@@ -49,6 +49,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertRegex(cask, rf'intel:\s+"{r.sha256_file(self.exe)}"')
         self.assertIn('browser-v#{version}/Hasaki-#{version}-macOS-#{arch}.zip', cask)
 
+    def test_stale_cask_never_committed(self):
+        for arch in ("arm64", "x86_64"):
+            (self.root / f"Hasaki-1.2.4-macOS-{arch}.zip").write_bytes(self.zip.read_bytes())
+        (self.root / "hasaki-browser.rb").write_text("stale", encoding="utf-8")
+        with patch.object(r, "ensure_clean_git"), patch.object(r, "run", return_value=self.revision) as run:
+            with self.assertRaisesRegex(SystemExit, "Generated cask"):
+                r.sync_cask({}, "1.2.4", self.revision)
+            run.assert_called_once_with(["git", "rev-parse", "HEAD"], env={}, capture=True)
+
     def test_invalid_upload_never_promoted(self):
         for key, value in [("size", 0), ("digest", "sha256:bad"), ("state", "new")]:
             with self.subTest(key=key), patch.dict(self.draft["assets"][1], {key:value}):

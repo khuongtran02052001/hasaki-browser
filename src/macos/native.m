@@ -178,6 +178,7 @@ void hs_init(void *window){
         NSString *key=e.charactersIgnoringModifiers.lowercaseString;
         NSString *cmd=nil;
         if(f==NSEventModifierFlagCommand)cmd=@{@"t":@"new",@"w":@"close",@"k":@"quick",@"l":@"focus",@"r":@"reload",@"d":@"bookmark",@"[":@"back",@"]":@"forward",@"q":@"quit"}[key];
+        if(f==(NSEventModifierFlagCommand|NSEventModifierFlagShift)&&[key isEqual:@"t"])cmd=@"restore";
         if(f==(NSEventModifierFlagCommand|NSEventModifierFlagShift)&&[key isEqual:@"b"])cmd=@"marks";
         if(f==(NSEventModifierFlagCommand|NSEventModifierFlagOption)&&[key isEqual:@"i"])cmd=@"devtools";
         if(cmd){[shell dismissSuggestions];hasakiSendEvent(cmd);return nil;}return e;

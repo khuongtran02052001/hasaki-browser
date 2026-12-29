@@ -1,3 +1,12 @@
+# 2026-12-30 · Hasaki 1.2.4
+
+- Lưu phiên riêng từng hồ sơ, chỉ tải tab đang xem khi mở lại. Ctrl+Shift+T và ⌘⇧T khôi phục tối đa 25 tab theo đúng vị trí. Lọc URL nhạy cảm và xóa tệp phiên khi xóa lịch sử.
+- Windows có tab ghim cố định, biểu tượng âm thanh và tắt tiếng, nhân đôi, cuộn hoặc tách tab, gợi ý nội tuyến, tìm trong trang, huy hiệu zoom và cửa sổ tải tệp GDI+. Đồng bộ màu WebView2 với giao diện, tái dùng cọ và bút, giới hạn vùng vẽ lại khi di chuột và kéo.
+- Ctrl+K tìm TCP LISTEN cục bộ, không mở kết nối thử. Một lần đo qua Wine là 3,04 ms. Chia khung hỗ trợ 50/50, Mobile và Tablet.
+- Kiểm định 1.2.4 trên Mac Apple Silicon đạt 133 PASS qua Wine cho target MSVC và 113 PASS trên macOS, 0 lỗi, 3 bài bỏ qua mỗi bộ. Chạy riêng bài nâng cấp 1.2.3 qua Wine với ZIP thật, PASS. Python 12 PASS, fmt và Clippy hai target PASS. Hai bản macOS qua kiểm tra chữ ký, kiến trúc, plist và smoke khôi phục phiên với WebKit.
+- `gio.exe` 9121792 byte. `verify_release.py` PASS cả EXE và ZIP. Hai smoke test standalone và SSO đều exit 1 trước khi khởi chạy vì cần Windows. Chưa đo độ mượt trên máy Windows. Xem [bàn giao](HANDOVER.md) và [ghi chú phát hành](docs/releases/1.2.4.md).
+- Giữ nguyên chính sách ký mã và kiểm tra an toàn. Quy trình phát hành trên Mac đồng bộ phiên bản và hai SHA-256 của Cask trước khi tạo draft.
+
 # 2026-12-29 · Hasaki 1.2.3
 
 - Tách mã trình duyệt từ 1.2.2 thành dự án độc lập. Updater, đóng gói và phát hành cùng dùng kho hasaki-browser, tag browser-vX.Y.Z.

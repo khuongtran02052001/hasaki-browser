@@ -100,7 +100,7 @@ impl App {
         let restart =
             tested || self.dictionary_id.is_some() || self.tabs.iter().any(|t| t.view.is_some());
         if restart {
-            if self.installing || self.downloads.iter().any(|d| d.status == "Đang tải") {
+            if self.installing || self.downloads.iter().any(|d| d.running()) {
                 info(
                     h,
                     "Đợi tải tệp và cài tiện ích hoàn tất trước khi đổi mạng.",

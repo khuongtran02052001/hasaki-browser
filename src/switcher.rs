@@ -5,6 +5,7 @@ pub enum Target {
     Tab(usize),
     Bookmark(String),
     History(String),
+    Listener(String),
 }
 pub struct Choice {
     pub title: String,
@@ -29,6 +30,7 @@ impl Choice {
             Target::Tab(_) if self.sleeping => "Tab nghỉ",
             Target::Tab(_) => "Tab",
             Target::Bookmark(_) => "Dấu trang",
+            Target::Listener(_) => "Máy chủ",
             Target::History(_) => "Lịch sử",
         }
     }

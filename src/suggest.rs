@@ -42,7 +42,54 @@ struct Visit {
 #[serde(transparent)]
 pub struct Recent(Vec<Visit>);
 
+pub struct Completion {
+    pub display: String,
+    pub url: String,
+}
+
 impl Recent {
+    /// Match a literal URL prefix only. Never inline a search, title match or built-in site.
+    pub fn inline(&self, typed: &str, history: &[Entry], marks: &[Entry]) -> Option<Completion> {
+        if typed.is_empty() || typed.chars().any(char::is_whitespace) {
+            return None;
+        }
+        self.0
+            .iter()
+            .map(|v| &v.url)
+            .chain(history.iter().rev().map(|e| &e.url))
+            .chain(marks.iter().rev().map(|e| &e.url))
+            .find_map(|url| {
+                let bare = url
+                    .strip_prefix("https://")
+                    .or_else(|| url.strip_prefix("http://"))?;
+                let display = [bare, url.as_str()].into_iter().find(|s| {
+                    s.len() > typed.len()
+                        && s.get(..typed.len())
+                            .is_some_and(|p| p.eq_ignore_ascii_case(typed))
+                })?;
+                let parsed = web(url)?;
+                if crate::private_page(url)
+                    || crate::sensitive_path(&parsed)
+                    || parsed.query().is_some()
+                    || parsed.fragment().is_some()
+                    || display.encode_utf16().count() > 16384
+                {
+                    return None;
+                }
+                // A path may be case sensitive. Preserve both the input and the exact destination.
+                let path_at = display.len().saturating_sub(parsed.path().len());
+                if typed.len() > path_at
+                    && typed.get(path_at..) != display.get(path_at..typed.len())
+                {
+                    return None;
+                }
+                Some(Completion {
+                    display: format!("{typed}{}", &display[typed.len()..]),
+                    url: url.clone(),
+                })
+            })
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

@@ -34,7 +34,8 @@ impl App {
                     &format!(
                         "Phiên bản hiện tại là {}. Tải {:.1} MiB từ GitHub Releases ({}). Hasaki sẽ hỏi trước khi đóng các tab để cài.",
                         update::VERSION,
-                        release.size as f64 / 1048576., update::REPO
+                        release.size as f64 / 1048576.,
+                        update::REPO
                     ),
                     "Tải bản cập nhật",
                     "Để sau",
@@ -46,7 +47,7 @@ impl App {
     }
 
     fn download_release(&mut self) {
-        if self.installing || self.downloads.iter().any(|d| d.status == "Đang tải") {
+        if self.installing || self.downloads.iter().any(|d| d.running()) {
             info(
                 self.hwnd(),
                 "Đợi tải tệp hoặc cài tiện ích xong rồi cập nhật Hasaki.",
@@ -87,7 +88,7 @@ impl App {
         let (Some(release), Some(running)) = (&self.updates.available, &self.running) else {
             return true;
         };
-        if self.installing || self.downloads.iter().any(|d| d.status == "Đang tải") {
+        if self.installing || self.downloads.iter().any(|d| d.running()) {
             info(
                 h,
                 "Hasaki đang tải tệp hoặc cài tiện ích. Đợi hoàn tất rồi bấm Cập nhật lại.",
@@ -98,7 +99,7 @@ impl App {
             h,
             &format!("Cài Hasaki {} và mở lại?", release.version),
             &format!(
-                "Đã kiểm tra SHA-256 của gói GitHub Releases.\n\nHasaki sẽ đóng {} tab và mở lại với tab mới. Nội dung chưa lưu có thể mất. Hồ sơ và dấu trang vẫn được giữ.\n\nĐóng các cửa sổ Hasaki khác và Urban trước khi cài.",
+                "Đã kiểm tra SHA-256 của gói GitHub Releases.\n\nHasaki sẽ đóng {} tab và mở lại phiên với các địa chỉ đủ điều kiện. Nội dung chưa lưu có thể mất. Hồ sơ và dấu trang vẫn được giữ.\n\nĐóng các cửa sổ Hasaki khác và Urban trước khi cài.",
                 self.tabs.len()
             ),
             "Cài đặt và mở lại",

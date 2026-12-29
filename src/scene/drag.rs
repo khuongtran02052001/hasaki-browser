@@ -1,6 +1,6 @@
 //! A gesture owns only strip geometry. Swaps move the actual tabs, including
 //! sleeping tabs, without selecting a different page or touching the renderer.
-use super::{SLIDE_MS, TAB_START, ease_out, tab_width, visible_rows};
+use super::{PIN_WIDTH, SLIDE_MS, StripLayout, TAB_START, ease_out};
 use std::time::{Duration, Instant};
 
 const THRESHOLD: i32 = 6;
@@ -27,6 +27,7 @@ pub struct TabDrag {
     last: usize,
     width: i32,
     down: i32,
+    origin: i32,
     left: Option<i32>,
     pending: Option<i32>,
     sampled: Instant,
@@ -35,7 +36,27 @@ pub struct TabDrag {
 
 impl TabDrag {
     pub fn press(w: i32, count: usize, first: usize, index: usize, x: i32) -> Option<Box<Self>> {
-        let end = count.min(first + visible_rows(w));
+        Self::press_in(StripLayout::new(w, count, 0), first, index, index, x)
+    }
+    pub fn press_in(
+        layout: StripLayout,
+        first: usize,
+        active: usize,
+        index: usize,
+        x: i32,
+    ) -> Option<Box<Self>> {
+        let (first, end, width, origin) = if index < layout.pins {
+            let start = layout.pin_start(active);
+            (start, start + layout.pinned_slots, PIN_WIDTH, TAB_START)
+        } else {
+            let start = layout.pins + first.min(layout.count - layout.pins);
+            (
+                start,
+                (start + layout.slots).min(layout.count),
+                layout.width,
+                TAB_START + layout.pinned_slots as i32 * PIN_WIDTH,
+            )
+        };
         if !(first..end).contains(&index) {
             return None;
         }
@@ -44,7 +65,8 @@ impl TabDrag {
             index,
             first,
             last: end - 1,
-            width: tab_width(w, count),
+            width,
+            origin,
             down: x,
             left: None,
             pending: None,
@@ -54,14 +76,20 @@ impl TabDrag {
     }
 
     fn slot(&self, i: usize) -> i32 {
-        TAB_START + (i - self.first) as i32 * self.width
+        self.origin + (i - self.first) as i32 * self.width
     }
 
+    pub fn tear_off(&self, y: i32, count: usize) -> Option<usize> {
+        (count > 1 && !(-48..super::STRIP + 48).contains(&y)).then_some(self.original)
+    }
     pub fn lifted(&self) -> Option<usize> {
         self.left.map(|_| self.index)
     }
 
     pub(super) fn position(&self, i: usize, x: i32) -> i32 {
+        if i < self.first || i > self.last {
+            return x;
+        }
         if i == self.index {
             return self.left.unwrap_or(x);
         }
@@ -135,7 +163,7 @@ impl TabDrag {
         let left = self
             .slot(self.original)
             .saturating_add(dx)
-            .clamp(TAB_START, self.slot(self.last));
+            .clamp(self.origin, self.slot(self.last));
         if self.left == Some(left) {
             return false;
         }

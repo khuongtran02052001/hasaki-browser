@@ -9,7 +9,9 @@ use windows_sys::{
     core::{PCWSTR, w},
 };
 
-const LABELS: [(&str, PCWSTR); 14] = [
+const LABELS: [(&str, PCWSTR); 16] = [
+    ("downloads", w!("Tải xuống (Ctrl+J)")),
+    ("zoom-reset", w!("Đặt lại thu phóng (Ctrl+0)")),
     ("tabs", w!("Danh sách tab (Ctrl+B)")),
     ("back", w!("Quay lại (Alt+←)")),
     ("forward", w!("Tiến tới (Alt+→)")),

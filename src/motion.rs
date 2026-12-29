@@ -52,8 +52,13 @@ impl App {
         if self.tabs.iter().any(Tab::closing) {
             return false;
         }
-        self.drag =
-            scene::TabDrag::press(self.size().0, self.tabs.len(), self.first, i, self.mouse.0);
+        self.drag = scene::TabDrag::press_in(
+            self.strip_layout(),
+            self.first,
+            self.active,
+            i,
+            self.mouse.0,
+        );
         if self.drag.is_none() {
             return false;
         }
@@ -98,7 +103,7 @@ impl App {
         if let Some(i) = click {
             self.select(i);
         } else {
-            self.redraw();
+            self.repaint_strip(false);
         }
     }
     fn repaint_strip(&mut self, toolbar: bool) {
@@ -117,7 +122,15 @@ impl App {
                 self.previous_mouse = self.mouse;
                 self.hover_start = Some(Instant::now());
             }
-            self.redraw();
+            let old = self.mouse;
+            self.mouse = next;
+            if [old.1, next.1].into_iter().all(|y| y < scene::STRIP) {
+                self.repaint_strip(false);
+            } else if [old.1, next.1].into_iter().all(|y| y < scene::BAR) {
+                self.repaint_strip(true);
+            } else {
+                self.redraw();
+            }
         }
         self.mouse = next;
     }
@@ -167,11 +180,9 @@ impl App {
         let moving = self.tabs.iter().any(|t| t.motion.is_some());
         let visible = !self.window.is_minimized();
         let spinner = self
-            .tabs
-            .iter()
-            .skip(self.first)
-            .take(visible_rows(self.size().0))
-            .any(|t| t.loading);
+            .strip_layout()
+            .indices(self.active, self.first)
+            .any(|i| self.tabs[i].loading);
         if scene::needs_frames(
             visible,
             spinner,

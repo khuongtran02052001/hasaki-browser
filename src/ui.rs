@@ -1,7 +1,7 @@
 // Native Windows chrome. No WebView for controls, empty tabs or menus.
 use crate::desktop::App;
+pub use gio::scene::Hit;
 use gio::scene::{self, Box2, Frame, Mark, Row, palette};
-pub use gio::scene::{Hit, visible_rows};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Graphics::{Dwm::*, GdiPlus as gp};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
@@ -30,7 +30,7 @@ const PROFILE_WATCHER: *const u16 = windows_sys::core::w!("HasakiBrowser.Profile
 pub enum FrameChange {
     SystemTheme,
     ProfileLabel,
-    TabRelease(i32),
+    TabRelease(i32, i32),
     CaptureLost,
     Geometry,
 }
@@ -69,7 +69,7 @@ unsafe extern "system" fn title_proc(
     w: WPARAM,
     l: LPARAM,
     id: usize,
-    count: usize,
+    caption_start: usize,
 ) -> LRESULT {
     unsafe {
         match msg {
@@ -86,7 +86,7 @@ unsafe extern "system" fn title_proc(
                 FRAME_LISTENER.with(|slot| {
                     if let Some(send) = slot.get() {
                         send(if msg == WM_LBUTTONUP {
-                            FrameChange::TabRelease(l as i16 as i32)
+                            FrameChange::TabRelease(l as i16 as i32, (l >> 16) as i16 as i32)
                         } else {
                             FrameChange::CaptureLost
                         });
@@ -167,10 +167,10 @@ unsafe extern "system" fn title_proc(
                     return HTCLIENT as isize;
                 }
                 use scene::Zone::*;
-                return match scene::hit_test(
+                return match scene::frame_hit(
                     dip(r.right),
                     dip(r.bottom),
-                    count,
+                    caption_start as i32,
                     IsZoomed(hwnd) != 0,
                     dip(pt.x),
                     dip(pt.y),
@@ -213,7 +213,7 @@ pub fn install_frame(hwnd: HWND, send: impl Fn(FrameChange) + 'static) {
             (&round as *const i32).cast(),
             4,
         );
-        SetWindowSubclass(hwnd, Some(title_proc), 1, 1);
+        SetWindowSubclass(hwnd, Some(title_proc), 1, i32::MAX as usize);
         SetPropW(hwnd, PROFILE_WATCHER, hwnd);
         SetWindowPos(
             hwnd,
@@ -228,6 +228,25 @@ pub fn install_frame(hwnd: HWND, send: impl Fn(FrameChange) + 'static) {
 }
 
 thread_local! { static SETTING_ADDRESS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+// Native EDIT sends EN_CHANGE synchronously. Backspace, delete, paste, IME
+// composition and programmatic changes must never replace a deleted suffix.
+thread_local! {
+    static TYPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static EDIT_SERIAL: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
+unsafe extern "system" fn address_input(
+    hwnd: HWND,
+    msg: u32,
+    w: usize,
+    l: isize,
+    _: usize,
+    _: usize,
+) -> isize {
+    let was = TYPING.replace(msg == WM_CHAR && (33..127).contains(&w));
+    let result = unsafe { DefSubclassProc(hwnd, msg, w, l) };
+    TYPING.set(was);
+    result
+}
 unsafe extern "system" fn edit_color(
     hwnd: HWND,
     msg: u32,
@@ -256,7 +275,14 @@ unsafe extern "system" fn edit_color(
                 && !SETTING_ADDRESS.get()
                 && GetFocus() as usize == key
             {
-                PostMessageW(hwnd, omni::REFRESH, code as usize, 0);
+                let serial = EDIT_SERIAL.get().wrapping_add(1);
+                EDIT_SERIAL.set(serial);
+                PostMessageW(
+                    hwnd,
+                    omni::REFRESH,
+                    code as usize,
+                    if TYPING.get() { serial } else { 0 },
+                );
             }
         }
         if msg == WM_CTLCOLOREDIT && l as usize == key {
@@ -436,6 +462,7 @@ impl Address {
                 null(),
             );
             assert!(!hwnd.is_null());
+            SetWindowSubclass(hwnd, Some(address_input), 1, 0);
             SendMessageW(
                 hwnd,
                 windows_sys::Win32::UI::Controls::EM_SETLIMITTEXT,
@@ -464,6 +491,7 @@ impl Address {
         urban: bool,
         badge: gio::update::Badge,
         center: Option<Box2>,
+        zoom: u32,
     ) {
         let area = if let Some(rect) = center.filter(|_| self.centered) {
             rect
@@ -488,8 +516,11 @@ impl Address {
             GetTextMetricsW(dc, &mut metrics);
             SelectObject(dc, old);
             ReleaseDC(self.hwnd, dc);
-            let (x, y, width, height) =
+            let (x, y, mut width, height) =
                 scene::edit_rect(area, self.centered, d, metrics.tmHeight.max(px(15, d)));
+            if !self.centered && area.2 < 360 && zoom != 100 {
+                width = (width - px(59, d)).max(1)
+            }
             MoveWindow(self.hwnd, x, y, width, height, 1);
         }
     }
@@ -526,6 +557,22 @@ impl Address {
             SETTING_ADDRESS.set(was_setting);
             SendMessageW(self.hwnd, EM_SETSEL, 0, 0);
         }
+    }
+    pub fn complete(&self, serial: isize, typed: &str, display: &str) -> bool {
+        if serial == 0 || serial != EDIT_SERIAL.get() || self.text() != typed {
+            return false;
+        }
+        let n = typed.encode_utf16().count();
+        unsafe {
+            let selection =
+                SendMessageW(self.hwnd, windows_sys::Win32::UI::Controls::EM_GETSEL, 0, 0) as usize;
+            if selection != (n << 16 | n) {
+                return false;
+            }
+            self.set(display);
+            SendMessageW(self.hwnd, EM_SETSEL, n, -1);
+        }
+        true
     }
     pub fn text(&self) -> String {
         unsafe {
@@ -566,20 +613,22 @@ fn frame(app: &App, strip_only: bool) -> Frame<'_> {
     let (w, h, _) = app.size();
     let current = &app.tabs[app.active];
     let tabs = app
-        .tabs
-        .iter()
-        .enumerate()
-        .skip(app.first)
-        .take(visible_rows(w))
-        .map(|(index, t)| Row {
-            index,
-            name: t.label(),
-            sleeping: t.view.is_none() && !t.url.is_empty(),
-            blank: t.url.is_empty(),
-            loading: t.loading,
-            pin: t.pin,
-            favicon: t.favicon.is_some(),
-            fraction: t.fraction(),
+        .strip_layout()
+        .indices(app.active, app.first)
+        .map(|index| {
+            let t = &app.tabs[index];
+            Row {
+                muted: t.muted,
+                audible: t.audible,
+                index,
+                name: t.label(),
+                sleeping: t.warm || (t.view.is_none() && !t.url.is_empty()),
+                blank: t.url.is_empty(),
+                loading: t.loading,
+                pin: t.pin,
+                favicon: t.favicon.is_some(),
+                fraction: t.fraction(),
+            }
         })
         .collect();
     let links = if strip_only || current.view.is_some() {
@@ -640,6 +689,8 @@ fn frame(app: &App, strip_only: bool) -> Frame<'_> {
         blocked: current.blocked.get(),
         blocking: gio::filtering::site(&current.url).is_none_or(|host| app.filter.enabled(&host)),
         ram: app.ram_mb,
+        zoom: current.zoom,
+        downloads: Some(app.download_progress()),
         dark: app.dark,
         home: current.view.is_none(),
         empty: current.url.is_empty(),
@@ -763,11 +814,17 @@ impl Tile {
             let mut fallback = PaintKit::default();
             let mut state = cache.try_borrow_mut().ok();
             let kit = state.as_deref_mut().unwrap_or(&mut fallback);
-            if kit.dpi != self.scale
-                || kit.fills.len() > 128
-                || kit.pens.len() > 96
-                || kit.fonts.len() > 32
-            {
+            // Hover tints are transient. Do not drop cached pens and fonts when fills fill up.
+            if kit.fills.len() > 128 {
+                for (_, brush) in kit.fills.drain() {
+                    if !brush.is_null() {
+                        unsafe {
+                            gp::GdipDeleteBrush(brush);
+                        }
+                    }
+                }
+            }
+            if kit.dpi != self.scale || kit.pens.len() > 96 || kit.fonts.len() > 32 {
                 *kit = PaintKit::default();
                 kit.dpi = self.scale;
             }
@@ -994,7 +1051,9 @@ fn paint_region(app: &App, partial: Option<i32>) -> Vec<Hit> {
     let top = layout.top();
     let win = app.hwnd();
     unsafe {
-        SetWindowSubclass(win, Some(title_proc), 1, app.tabs.len());
+        if let Some(Hit((x, _, width, _), _)) = scene.hits.iter().find(|hit| hit.1 == "new") {
+            SetWindowSubclass(win, Some(title_proc), 1, (x + width + 2) as usize);
+        }
         let screen = GetDCEx(win, null_mut(), DCX_CACHE | DCX_CLIPCHILDREN);
         if screen.is_null() {
             return vec![];
@@ -1224,6 +1283,7 @@ pub fn prompt(parent: HWND, title: &str, hint: &str, initial: &str) -> Option<St
     data.value
 }
 pub mod quick;
+pub(crate) mod shelf;
 
 mod close;
 pub(crate) mod dock_window;
@@ -1233,3 +1293,47 @@ pub use close::{close_dialog, offer_shortcuts};
 
 pub mod omni;
 pub mod proxy;
+
+#[cfg(test)]
+#[test]
+fn native_address_completion_selects_only_suffix_and_backspace_does_not_refill() {
+    unsafe {
+        let parent = CreateWindowExW(
+            0,
+            windows_sys::core::w!("STATIC"),
+            null(),
+            WS_POPUP,
+            0,
+            0,
+            360,
+            40,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        assert!(!parent.is_null());
+        let addr = Address::new(parent);
+        addr.theme(true);
+        addr.focus();
+        for ch in b"loc" {
+            SendMessageW(addr.hwnd, WM_CHAR, *ch as usize, 0);
+        }
+        let serial = EDIT_SERIAL.get();
+        assert_ne!(serial, 0);
+        assert_eq!(addr.text(), "loc");
+        assert!(addr.complete(serial, "loc", "localhost:5173/"));
+        assert_eq!(addr.text(), "localhost:5173/");
+        SendMessageW(addr.hwnd, WM_CHAR, VK_BACK as usize, 0);
+        assert_eq!(addr.text(), "loc");
+        assert!(!addr.complete(serial, "loc", "localhost:5173/"));
+        let mut msg = MSG::default();
+        let mut last = None;
+        while PeekMessageW(&mut msg, parent, omni::REFRESH, omni::REFRESH, PM_REMOVE) != 0 {
+            last = Some(msg.lParam);
+        }
+        assert_eq!(last, Some(0));
+        drop(addr);
+        DestroyWindow(parent);
+    }
+}

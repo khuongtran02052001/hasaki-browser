@@ -210,6 +210,7 @@ fn bundled_lookup() {
     assert!(lookup("hello").is_some());
 }
 struct Tab {
+    pin: bool,
     container: Option<String>,
     last: Instant,
     id: u64,
@@ -220,6 +221,15 @@ struct Tab {
     loading: bool,
 }
 impl Tab {
+    fn snapshot(&self) -> session::SavedTab {
+        session::SavedTab {
+            url: self.url.clone(),
+            title: self.title.clone(),
+            pin: self.pin,
+            container: self.container.clone(),
+            muted: false,
+        }
+    }
     fn name(&self) -> String {
         if !self.title.is_empty() {
             self.title.clone()
@@ -231,6 +241,8 @@ impl Tab {
     }
 }
 struct App {
+    session: Option<session::Store>,
+    closed: session::Closed,
     tabs: Vec<Tab>,
     active: usize,
     first: usize,
@@ -263,19 +275,37 @@ impl App {
             size: LogicalSize::new(w.max(1), (h - y).max(1)).into(),
         }
     }
-    fn new_tab(&mut self) {
+    fn save_session(&self) {
+        if let Some(store) = &self.session {
+            let snap = session::Session::capture(
+                self.active,
+                self.tabs.iter().map(|t| Some(t.snapshot())),
+            );
+            if let Err(err) = store.save(&self.profile.dir, snap) {
+                eprintln!("Session save failed: {err}")
+            }
+        }
+    }
+    fn insert_tab(&mut self, index: usize, tab: session::SavedTab) {
         self.serial += 1;
-        self.active = self.tabs.len();
-        self.tabs.push(Tab {
-            container: None,
-            last: Instant::now(),
-            id: self.serial,
-            url: String::new(),
-            title: String::new(),
-            submitted: None,
-            view: None,
-            loading: false,
-        });
+        self.active = index;
+        self.tabs.insert(
+            index,
+            Tab {
+                pin: tab.pin,
+                container: tab.container,
+                last: Instant::now(),
+                id: self.serial,
+                url: tab.url,
+                title: tab.title,
+                submitted: None,
+                view: None,
+                loading: false,
+            },
+        );
+    }
+    fn new_tab(&mut self) {
+        self.insert_tab(self.tabs.len(), session::SavedTab::default());
         unsafe { hs_focus() }
     }
     fn open(&mut self, text: &str) {
@@ -374,6 +404,8 @@ impl App {
             maximized: self.window.is_maximized(),
             blocked: 0,
             blocking: true,
+            zoom: 100,
+            downloads: None,
             ram: None,
             dark,
             home,
@@ -394,8 +426,10 @@ impl App {
                 .map(|(index, t)| scene::Row {
                     index,
                     name: t.name(),
-                    sleeping: false,
-                    pin: false,
+                    sleeping: t.view.is_none() && !t.url.is_empty(),
+                    muted: false,
+                    audible: false,
+                    pin: t.pin,
                     loading: t.loading,
                     blank: t.url.is_empty(),
                     favicon: false,
@@ -443,6 +477,7 @@ impl App {
         let cleared = suggest::RecentFile::new(&self.profile.dir).cleared_at();
         if self.history_cleared != cleared {
             self.history_cleared = cleared;
+            self.closed.clear();
             self.history.clear();
             for tab in &mut self.tabs {
                 tab.submitted = None;
@@ -532,10 +567,20 @@ impl App {
                     self.open(&url)
                 }
             }
+            "restore" => {
+                if let Some((i, t)) = self
+                    .closed
+                    .pop(self.tabs.len(), self.tabs.partition_point(|t| t.pin))
+                {
+                    self.insert_tab(i, t);
+                }
+            }
             "new" => self.new_tab(),
             "tab" if idx < self.tabs.len() => self.active = idx,
-            "close" if idx < self.tabs.len() => {
+            "close" if idx < self.tabs.len() && !self.tabs[idx].pin => {
+                self.closed.push(idx, self.tabs[idx].snapshot());
                 if self.tabs.len() == 1 {
+                    self.tabs.clear();
                     return false;
                 }
                 self.tabs.remove(idx);
@@ -595,7 +640,9 @@ impl App {
                         item.title.clone(),
                         match &item.target {
                             Target::Tab(i) => format!("tab:{i}"),
-                            Target::Bookmark(url) | Target::History(url) => format!("go:{url}"),
+                            Target::Listener(url)
+                            | Target::Bookmark(url)
+                            | Target::History(url) => format!("go:{url}"),
                         },
                     ));
                 }
@@ -615,10 +662,12 @@ impl App {
                         true,
                     )
                 } {
+                    self.closed.clear();
                     self.history.clear();
                     for tab in &mut self.tabs {
                         tab.submitted = None;
                     }
+                    let _ = session::Store::clear(&self.profile.dir);
                     if let Err(e) = suggest::RecentFile::new(&self.profile.dir).clear() {
                         alert(&format!("Không thể xóa URL gần đây: {e}"));
                     }
@@ -701,6 +750,7 @@ impl App {
             "menu" => menu(
                 [
                     ("Tab mới   ⌘T", "new"),
+                    ("Mở lại tab vừa đóng   ⇧⌘T", "restore"),
                     ("Tab container", "container"),
                     ("Tìm nhanh   ⌘K", "quick"),
                     ("Xóa lịch sử…", "clear-history"),
@@ -787,6 +837,8 @@ pub fn run() {
         .unwrap();
     unsafe { hs_init(window.ns_window()) }
     let mut app = App {
+        session: session::Store::open(&dir, session::local).ok(),
+        closed: session::Closed::default(),
         tabs: vec![],
         active: 0,
         first: 0,
@@ -804,20 +856,49 @@ pub fn run() {
         updates: update::Updates::new(!named, Instant::now()),
         start: Instant::now(),
     };
-    app.new_tab();
+    if let Some(saved) = app.session.as_ref().and_then(|store| store.load(&dir)) {
+        for tab in saved.tabs {
+            app.insert_tab(app.tabs.len(), tab)
+        }
+        app.active = saved.active;
+    }
     if let Some(url) = if named { args.next() } else { first }
         && permitted(&url)
     {
-        app.open(&url)
+        app.insert_tab(
+            app.tabs.len(),
+            session::SavedTab {
+                url,
+                ..Default::default()
+            },
+        );
+    }
+    if app.tabs.is_empty() {
+        app.new_tab()
+    }
+    let initial = app.tabs[app.active].url.clone();
+    if !initial.is_empty() {
+        app.open(&initial)
     }
     app.layout();
     events.run(move |event, _, flow| {
+        // AppKit can terminate the process from the Dock without a window close.
+        if matches!(event, Event::LoopDestroyed) {
+            if !matches!(flow, ControlFlow::ExitWithCode(_)) {
+                app.save_session();
+            }
+            return;
+        }
+        if matches!(flow, ControlFlow::ExitWithCode(_)) {
+            return;
+        }
         let mut changed = true;
         match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                app.save_session();
                 *flow = ControlFlow::Exit;
                 return;
             }
@@ -832,6 +913,7 @@ pub fn run() {
             }
             Event::UserEvent(Msg::Evict(id, url)) => {
                 if let Some((i, t)) = app.tabs.iter_mut().enumerate().find(|(_, t)| t.id == id)
+                    && !t.pin
                     && i != app.active
                     && t.url == url
                     && !t.loading
@@ -886,6 +968,7 @@ pub fn run() {
                 } else if app.drag.is_some() && cmd.starts_with("middle:") {
                     changed = false;
                 } else if !app.command(&cmd) {
+                    app.save_session();
                     *flow = ControlFlow::Exit;
                     return;
                 } else if app.drag.is_some() {
@@ -947,6 +1030,7 @@ pub fn run() {
                 app.updates.finished(Instant::now());
                 match result.and_then(updater::install) {
                     Ok(()) => {
+                        app.save_session();
                         *flow = ControlFlow::Exit;
                         return;
                     }
@@ -975,6 +1059,7 @@ pub fn run() {
                     .iter_mut()
                     .filter(|t| {
                         t.view.is_some()
+                            && !t.pin
                             && !t.loading
                             && !private_page(&t.url)
                             && t.last.elapsed().as_secs() > 120

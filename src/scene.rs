@@ -67,6 +67,31 @@ pub fn client_pixels((x, y, w, h): Box2, scale: f64, client: (u32, u32)) -> Box2
         edge(y + h, client.1) - top,
     )
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Split {
+    Half,
+    Mobile,
+    Tablet,
+}
+impl Split {
+    pub fn device(self) -> Option<(i32, i32)> {
+        match self {
+            Self::Half => None,
+            Self::Mobile => Some((390, 844)),
+            Self::Tablet => Some((768, 1024)),
+        }
+    }
+    pub fn bounds(self, (x, y, w, h): Box2) -> (Box2, Box2) {
+        let (width, height) = self.device().unwrap_or((w / 2, h));
+        let right = width
+            .min((w - 180).max(w / 2))
+            .min(w.saturating_sub(1).max(0));
+        (
+            (x, y, w - right, h),
+            (x + w - right, y, right, h.min(height)),
+        )
+    }
+}
 pub fn split_mobile((x, y, w, h): Box2) -> (Box2, Box2) {
     let width = 390.min((w - 1).max(0) / 2);
     ((x, y, w - width, h), (x + w - width, y, width, h.min(844)))
@@ -88,6 +113,59 @@ pub fn visible_rows(w: i32) -> usize {
 fn tab_width(w: i32, count: usize) -> i32 {
     (tab_space(w) / count.clamp(1, visible_rows(w)) as i32).min(206)
 }
+pub const PIN_WIDTH: i32 = 44;
+#[derive(Clone, Copy, Debug)]
+pub struct StripLayout {
+    pins: usize,
+    count: usize,
+    pinned_slots: usize,
+    slots: usize,
+    width: i32,
+}
+impl StripLayout {
+    pub fn new(w: i32, count: usize, pins: usize) -> Self {
+        let pins = pins.min(count);
+        let normal = count - pins;
+        let space = tab_space(w);
+        let reserve = if normal > 0 { 106 } else { 0 };
+        let pinned_slots = pins.min(((space - reserve).max(0) / PIN_WIDTH) as usize);
+        let free = space - pinned_slots as i32 * PIN_WIDTH;
+        let slots = normal.min((free / 106).max(1) as usize);
+        let width = (free / slots.max(1) as i32).min(206);
+        Self {
+            pins,
+            count,
+            pinned_slots,
+            slots,
+            width,
+        }
+    }
+    pub fn last(self) -> usize {
+        self.count - self.pins - self.slots
+    }
+    pub fn reveal(self, active: usize, first: usize) -> usize {
+        if active < self.pins {
+            return first.min(self.last());
+        }
+        let index = active - self.pins;
+        first
+            .min(index)
+            .min(self.last())
+            .max((index + 1).saturating_sub(self.slots))
+    }
+    fn pin_start(self, active: usize) -> usize {
+        if active < self.pins {
+            (active + 1).saturating_sub(self.pinned_slots)
+        } else {
+            0
+        }
+    }
+    pub fn indices(self, active: usize, first: usize) -> impl Iterator<Item = usize> {
+        let pin = self.pin_start(active);
+        let start = self.pins + first.min(self.last());
+        (pin..pin + self.pinned_slots).chain(start..start + self.slots)
+    }
+}
 pub fn first_visible(w: i32, count: usize, active: usize, first: usize) -> usize {
     let n = visible_rows(w);
     first
@@ -102,6 +180,11 @@ pub enum Zone {
     Resize(i32, i32),
 }
 pub fn hit_test(w: i32, h: i32, count: usize, zoomed: bool, x: i32, y: i32) -> Zone {
+    let end = TAB_START + tab_width(w, count) * count.min(visible_rows(w)) as i32 + 36;
+    frame_hit(w, h, end, zoomed, x, y)
+}
+/// The live window supplies the edge actually painted, including pinned slots.
+pub fn frame_hit(w: i32, h: i32, end: i32, zoomed: bool, x: i32, y: i32) -> Zone {
     if !zoomed {
         let edge = |p, max| {
             if p < 5 {
@@ -117,8 +200,7 @@ pub fn hit_test(w: i32, h: i32, count: usize, zoomed: bool, x: i32, y: i32) -> Z
             return Zone::Resize(a, b);
         }
     }
-    let plus = TAB_START + tab_width(w, count) * count.min(visible_rows(w)) as i32;
-    if y < STRIP && x >= plus + 36 && x < w - 3 * CAPTION_BUTTON {
+    if y < STRIP && x >= end && x < w - 3 * CAPTION_BUTTON {
         Zone::Caption
     } else {
         Zone::Client
@@ -150,20 +232,18 @@ fn update_space(w: i32, badge: Badge) -> i32 {
     }
 }
 // Use the same widths for native EDIT placement and for every toolbar target.
-fn tools(w: i32) -> [i32; 6] {
-    let (block, memory) = if w < 760 { (36, 34) } else { (54, 88) };
-    let profile = if w < 760 {
-        72
-    } else if w < 1060 {
-        96
-    } else {
-        132
-    };
+fn tools(w: i32) -> [i32; 7] {
+    if w < 800 {
+        return [32, 32, 60, 30, 32, 30, 32];
+    }
+    let (block, memory) = (54, 88);
+    let profile = if w < 1060 { 96 } else { 132 };
     [
         block,
         if w >= 1060 { 84 } else { 36 },
         profile,
         memory,
+        32,
         34,
         34,
     ]
@@ -205,6 +285,8 @@ pub struct Row {
     pub name: String,
     pub sleeping: bool,
     pub pin: bool,
+    pub audible: bool,
+    pub muted: bool,
     pub loading: bool,
     pub blank: bool,
     pub favicon: bool,
@@ -231,6 +313,8 @@ pub struct Frame<'a> {
     pub blocked: u32,
     pub blocking: bool,
     pub ram: Option<usize>,
+    pub zoom: u32,
+    pub downloads: Option<u8>,
     pub dark: bool,
     pub home: bool,
     pub empty: bool,
@@ -409,6 +493,16 @@ impl Scene {
         let mut paths: Vec<Vec<Pt>> = vec![];
         macro_rules! path{($($a:expr,$b:expr);+)=>{ paths.push(vec![$(($a as f32,$b as f32)),+]) }}
         match kind {
+            "speaker" | "muted" => {
+                path!(3,9;7,9;12,5;12,19;7,15;3,15;3,9);
+                if kind == "speaker" {
+                    path!(15,9;16,10;16,14;15,15);
+                    path!(18,6;20,9;20,15;18,18);
+                } else {
+                    path!(15,9;21,15);
+                    path!(21,9;15,15);
+                }
+            }
             "lock" => {
                 path!(5,10;19,10;19,21;5,21;5,10);
                 path!(8,10;8,6;9,4;11,3;13,3;15,4;16,6;16,10);
@@ -618,16 +712,19 @@ impl Scene {
         self.rect(list, 9, f.background(list, p.side, p.hover));
         self.line(vec![(38., 17.), (42., 21.), (46., 17.)], p.soft, 1.6);
         let mut stripe = None;
-        let base = tab_width(w, f.count);
+        let pins = f.tabs.iter().take_while(|t| t.pin).count();
+        let geometry = StripLayout::new(w, f.count, pins);
+        let base = geometry.width;
         let mut x = TAB_START;
 
-        let rows = &f.tabs[..f.tabs.len().min(visible_rows(w))];
+        let rows = &f.tabs[..f.tabs.len().min(geometry.slots + geometry.pinned_slots)];
         let lifted = f.drag.and_then(TabDrag::lifted);
         // Paint the grabbed tab last so its label and close target stay on top.
         let front = lifted.and_then(|i| rows.iter().position(|t| t.index == i));
         for (pass, slot) in (0..rows.len()).chain(front).enumerate() {
             let t = &rows[slot];
-            let tw = (base as f32 * t.fraction.clamp(0., 1.)).round() as i32;
+            let tw = ((if t.pin { PIN_WIDTH } else { base }) as f32 * t.fraction.clamp(0., 1.))
+                .round() as i32;
             if tw < 1 {
                 continue;
             }
@@ -684,27 +781,47 @@ impl Scene {
                 stripe = Some((start + 9, TAB_TOP, tw - 18, 2));
             }
             let cy = TAB_CENTER;
-            let ix = x + 18;
+            let audio = t.audible || t.muted;
+            let ix = x + if t.pin && audio {
+                11
+            } else if t.pin {
+                22
+            } else {
+                18
+            };
             let ink = if selected { p.ink } else { p.soft };
             if tw >= 32 {
                 if t.loading {
                     self.marks.push(Mark::Spinner(ix, cy, p.accent, f.spin));
                 } else if t.blank {
                     self.logo(ix - 8, cy - 8, 16);
-                } else if t.sleeping {
+                } else if t.sleeping && !(t.pin && t.favicon) {
                     self.icon("moon", ix, cy, p.soft, 0.66);
                 } else if t.favicon {
                     self.marks.push(Mark::Favicon(t.index, ix, cy));
                 } else {
                     self.icon("globe", ix, cy, p.soft, 0.69);
                 }
-                if t.pin {
+                if t.pin && !audio {
                     self.dot(ix + 6, cy + 6, 3, p.accent);
                 }
             }
-            let close = (over || selected) && tw >= 62;
+            if audio && ((t.pin && tw >= 42) || tw >= 90) {
+                let cx = if t.pin { x + tw - 12 } else { x + tw - 40 };
+                if self.hit((cx - 10, cy - 10, 20, 20), &format!("mute:{}", t.index)) {
+                    self.dot(cx, cy, 10, p.line);
+                }
+                self.icon(
+                    if t.muted { "muted" } else { "speaker" },
+                    cx,
+                    cy,
+                    if t.muted { p.soft } else { p.accent },
+                    0.77,
+                );
+            }
+            let close = !t.pin && (over || selected) && tw >= 62;
             // Reserve the close target on hover so the title never reflows.
-            let width = tw - 61;
+            let width = tw - if audio { 85 } else { 61 };
             if width >= 22 {
                 self.text(
                     (x + 31, TAB_TOP + 3, width, TAB_HEIGHT - 6),
@@ -826,7 +943,12 @@ impl Scene {
                 false,
             );
         }
-        if b >= 360 {
+        if f.zoom != 100 && !f.centered {
+            let badge = (x + b - 87, y + 4, 50, 22);
+            self.hit(badge, "zoom-reset");
+            self.rect(badge, 8, f.background(badge, p.tint, p.hover));
+            self.text(badge, &format!("{}%", f.zoom), 12, p.accent, true, true);
+        } else if b >= 360 {
             self.keycap((x + b - 87, y + 5, 49, 20), "Ctrl+L", p);
         }
         self.action(
@@ -857,6 +979,7 @@ impl Scene {
             if f.urban { "provider-help" } else { "proxy" },
             "profile",
             "ram",
+            "downloads",
             "theme",
             "menu",
         ];
@@ -894,6 +1017,10 @@ impl Scene {
                     }
                     left += extra;
                 }
+            }
+            if cmd == "downloads" && f.downloads.is_none() {
+                left += width;
+                continue;
             }
             let cx = left + width / 2;
             let area = (left + 2, cy - 14, width - 4, 28);
@@ -940,6 +1067,17 @@ impl Scene {
                             crate::profile::Dns::AdGuard => "AdGuard",
                         };
                         self.text((left + 25, y, width - 31, h), label, 11, p.ink, false, true);
+                    }
+                }
+                "downloads" => {
+                    self.icon("downloads", cx, cy, p.soft, 0.76);
+                    if let Some(percent @ 1..) = f.downloads {
+                        self.rect((cx - 10, cy + 11, 20, 2), 1, p.line);
+                        self.rect(
+                            (cx - 10, cy + 11, (i32::from(percent) / 5).max(2), 2),
+                            1,
+                            p.accent,
+                        );
                     }
                 }
                 "theme" => self.icon(if f.dark { "sun" } else { "moon" }, cx, cy, p.soft, 0.76),
