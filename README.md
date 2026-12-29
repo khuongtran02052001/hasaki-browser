@@ -246,3 +246,11 @@ Các nguồn gồm WordNet 3.1 (Princeton), CMUdict (CMU), Wiktionary.
 Đã chỉnh sửa dữ liệu. Bản dữ liệu dẫn xuất áp dụng cùng [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Mã ứng dụng MIT. Giấy phép nằm trong mã nguồn ở LICENSE, licenses/ và extension/translate/ATTRIBUTION.txt. Gói phát hành nhúng các thông báo này trong gio.exe.
 
 Gói nguồn có `HANDOVER.md`, `WORKLOG.md`, `Cargo.lock`, mã tiện ích, dữ liệu đã nén, công cụ xây dựng, kiểm thử, nhật ký và quy trình phát hành. Hướng dẫn cũ trong `docs/` chỉ dùng để đối chiếu.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Committers and Reviewers**: [khuongtran02052001](https://github.com/khuongtran02052001)
+- **Approvers**: [khuongtran02052001](https://github.com/khuongtran02052001)
+- **Privacy**: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
