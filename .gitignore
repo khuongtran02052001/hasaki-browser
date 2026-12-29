@@ -1,0 +1,42 @@
+/target
+/dist
+__pycache__/
+*.crx
+*.dpapi
+.env
+*.log.tmp
+*.csv
+!demo.csv
+
+# Local packages and profiles
+/Gio-0.4.0-*
+/Gio-*-Windows-x64/
+/.gio-update-*/
+/Gio-history.bundle
+/SHA256SUMS.txt
+*.zip
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+User Data/
+GioBrowser/
+urban-profile/
+urban-addon/
+webview/
+Cookies
+Login Data
+*.pdb
+*.pyc
+Thumbs.db
+.DS_Store
+
+/.venv/
+*.pfx
+*.p12
+*.pem
+*.key
+*.p8
+*.keychain-db
+*.minisign.key

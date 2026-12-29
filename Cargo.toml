@@ -1,0 +1,52 @@
+[package]
+name = "gio"
+default-run = "gio"
+version = "1.2.3"
+edition = "2024"
+description = "Hasaki Browser, a tab-budgeted Rust browser for Windows and macOS, based on Ferrite"
+license = "MIT"
+
+[dependencies]
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "single-thread"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+url = "2.5.8"
+csv = "1.4"
+zeroize = "1.8"
+base64 = "0.22"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+ring = "0.17.14"
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(windows)'.dependencies]
+tao = "=0.37.1"
+wry = { package = "wry-hasaki", version = "=0.57.0" }
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
+windows-core = "=0.62.2"
+windows-sys = { version="0.61.2", features = [
+ "Win32_Storage_FileSystem", "Win32_System_IO",
+ "Win32_Networking_WinHttp", "Win32_System_SystemInformation", "Win32_Foundation","Win32_UI_HiDpi","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_UI_Controls_Dialogs",
+ "Win32_UI_Input_KeyboardAndMouse","Win32_Graphics_Gdi","Win32_Graphics_GdiPlus","Win32_Graphics_Dwm","Win32_System_DataExchange",
+ "Win32_System_Registry","Win32_Security","Win32_System_Com","Win32_System_Memory","Win32_Security_Credentials","Win32_Security_Cryptography","Win32_System_LibraryLoader",
+ "Win32_System_Ole","Win32_System_Diagnostics_ToolHelp","Win32_System_ProcessStatus","Win32_System_Threading","Win32_System_RemoteDesktop"
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tao = "=0.37.1"
+wry-mac = { package = "wry", version = "=0.57.0", features = ["devtools"] }
+
+[build-dependencies]
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "single-thread"] }
+cc = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[patch.crates-io]
+wry-hasaki = { path = "vendor/wry" }
