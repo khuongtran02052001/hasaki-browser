@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Hasaki Browser</title>
+  <defs>
+    <linearGradient id="h" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#0E1117"/>
+  <path fill="url(#h)" d="M17 12H27L24 29L43 25L45 12H55L48 52H38L41 35L22 39L20 52H10Z"/>
+  <path fill="#0E1117" d="M10 33L34 30L10 37Z"/>
+</svg>
