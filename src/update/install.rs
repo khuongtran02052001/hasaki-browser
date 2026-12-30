@@ -4,7 +4,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use std::{
     env,
     fs::{self, File},
-    io::{Read, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -17,20 +17,40 @@ const BUSY: &str = "Đóng các cửa sổ Hasaki khác, kể cả Urban, rồi 
 const IO: &str = "Không thể ghi tệp cập nhật. Giải nén Hasaki vào thư mục riêng có quyền ghi và kiểm tra dung lượng trống.";
 const INVALID: &str = "Thư mục hoặc gói cập nhật không còn hợp lệ.";
 const RESTORE: &str = "Không khôi phục được toàn bộ bản cũ. Giữ lại thư mục .gio-update-… chứa các tệp .old và giải nén Hasaki vào thư mục mới.";
+const RESTORE_5: &str = "Không thể khôi phục bản cũ (Windows 5). Kiểm tra quyền truy cập và ứng dụng hoặc phần mềm diệt virus đang giữ tệp. Giữ lại thư mục .gio-update-… để khôi phục.";
+const RESTORE_32: &str = "Không thể khôi phục bản cũ vì ứng dụng khác hoặc phần mềm diệt virus đang sử dụng tệp (Windows 32). Giữ lại thư mục .gio-update-… để khôi phục.";
+const RESTORE_33: &str = "Không thể khôi phục bản cũ vì ứng dụng khác hoặc phần mềm diệt virus đang khóa tệp (Windows 33). Giữ lại thư mục .gio-update-… để khôi phục.";
 const PREFIX: &str = ".gio-update-";
 const APP: &str = "gio.exe";
+const DISPLACED: &str = "gio.exe.displaced";
+const KEEP: &str = "restore-failed";
 const LEGACY_DLL: &str = "WebView2Loader.dll";
+
+fn file_error(error: io::Error) -> &'static str {
+    match error.raw_os_error() {
+        Some(5) if cfg!(windows) => {
+            "Windows từ chối truy cập tệp cập nhật (mã 5). Kiểm tra quyền truy cập hoặc thử lại sau khi ứng dụng khác hay phần mềm diệt virus nhả tệp."
+        }
+        Some(32) if cfg!(windows) => {
+            "Tệp cập nhật đang được ứng dụng khác hoặc phần mềm diệt virus sử dụng (Windows 32). Vui lòng thử lại."
+        }
+        Some(33) if cfg!(windows) => {
+            "Tệp cập nhật đang bị ứng dụng khác hoặc phần mềm diệt virus khóa (Windows 33). Vui lòng thử lại."
+        }
+        _ => IO,
+    }
+}
 
 fn gate() -> Result<File> {
     let root = PathBuf::from(env::var_os("LOCALAPPDATA").ok_or(IO)?).join("GioBrowser");
-    fs::create_dir_all(&root).map_err(|_| IO)?;
+    fs::create_dir_all(&root).map_err(file_error)?;
     File::options()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .open(root.join("browser-update.lock"))
-        .map_err(|_| IO)
+        .map_err(file_error)
 }
 
 // All processes coordinate on byte zero of the same file. It overlaps the
@@ -83,7 +103,12 @@ pub struct Running(File);
 impl Running {
     pub fn enter() -> Result<Self> {
         let f = gate()?;
-        Self::shared(f)
+        let running = Self::shared(f)?;
+        #[cfg(windows)]
+        if let Ok(root) = folder() {
+            let _ = thread::Builder::new().spawn(move || sweep(&root));
+        }
+        Ok(running)
     }
 
     fn shared(f: File) -> Result<Self> {
@@ -118,9 +143,11 @@ fn valid_stage(name: &str) -> bool {
 }
 
 fn regular(path: &Path, dir: bool) -> bool {
-    let Ok(m) = path.symlink_metadata() else {
-        return false;
-    };
+    path.symlink_metadata()
+        .is_ok_and(|m| regular_metadata(&m, dir))
+}
+
+fn regular_metadata(m: &fs::Metadata, dir: bool) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -131,11 +158,15 @@ fn regular(path: &Path, dir: bool) -> bool {
     if dir { m.is_dir() } else { m.is_file() }
 }
 
+fn missing(path: &Path) -> bool {
+    matches!(path.symlink_metadata(), Err(e) if e.kind() == io::ErrorKind::NotFound)
+}
+
 fn fresh(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut f = File::create_new(path).map_err(|_| IO)?;
+    let mut f = File::create_new(path).map_err(file_error)?;
     f.write_all(bytes)
         .and_then(|_| f.sync_all())
-        .map_err(|_| IO)
+        .map_err(file_error)
 }
 
 fn read(path: &Path, max: usize) -> Result<Vec<u8>> {
@@ -145,14 +176,39 @@ fn read(path: &Path, max: usize) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|f| f.take(max as u64 + 1).read_to_end(&mut bytes))
-        .map_err(|_| IO)?;
+        .map_err(file_error)?;
     if bytes.len() > max {
         return Err(INVALID);
     }
     Ok(bytes)
 }
 
+// A second window can start during confirmation. Pin the directory until
+// handoff; the startup sweeper must open it exclusively before deleting files.
+#[cfg(windows)]
+fn stage_handle(stage: &Path, exclusive: bool) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    let handle = File::options()
+        .read(true)
+        .share_mode(if exclusive {
+            0
+        } else {
+            FILE_SHARE_READ | FILE_SHARE_WRITE
+        })
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(stage)?;
+    if !regular_metadata(&handle.metadata()?, true) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(handle)
+}
+
 pub struct Prepared {
+    #[cfg(windows)]
+    guard: Option<File>,
     path: PathBuf,
     release: Release,
 }
@@ -166,8 +222,13 @@ impl Prepared {
         let mut nonce = [0; 16];
         SystemRandom::new().fill(&mut nonce).map_err(|_| IO)?;
         let path = root.join(format!("{PREFIX}{:032x}", u128::from_le_bytes(nonce)));
-        fs::create_dir(&path).map_err(|_| IO)?;
-        let stage = Self { path, release };
+        fs::create_dir(&path).map_err(file_error)?;
+        let stage = Self {
+            #[cfg(windows)]
+            guard: Some(stage_handle(&path, false).map_err(file_error)?),
+            path,
+            release,
+        };
         fresh(
             &stage.path.join(APP),
             &read(&root.join(APP), 64 * 1024 * 1024)?,
@@ -200,33 +261,136 @@ impl Prepared {
 
 impl Drop for Prepared {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        drop(self.guard.take());
         if !self.path.as_os_str().is_empty() {
             discard(&self.path);
         }
     }
 }
 
+fn remove_staged_files(stage: &Path) -> bool {
+    let mut done = true;
+    for name in ["package.zip", "gio.exe.new", "gio.exe.old", DISPLACED] {
+        let path = stage.join(name);
+        if regular(&path, false) && fs::remove_file(path).is_err() {
+            done = false;
+        }
+    }
+    done
+}
+
 fn discard(stage: &Path) {
     if !regular(stage, true) {
         return;
     }
-    for name in ["package.zip", APP, "gio.exe.new", "gio.exe.old"] {
-        let _ = fs::remove_file(stage.join(name));
+    remove_staged_files(stage);
+    let helper = stage.join(APP);
+    if regular(&helper, false) {
+        let _ = fs::remove_file(helper);
     }
     let _ = fs::remove_dir(stage);
 }
 
-fn replace_file(source: &Path, dest: &Path) -> std::io::Result<()> {
-    // A file scanner or the exiting process may briefly hold a section open.
-    for _ in 0..20 {
-        match fs::rename(source, dest) {
-            Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
-                thread::sleep(Duration::from_millis(100))
-            }
-            result => return result,
+// A mapped helper cannot be deleted on Windows. Leave the whole stage alone
+// until it exits, even if the user is still reading an error dialog.
+fn reap(stage: &Path) -> bool {
+    if !regular(stage, true) {
+        return true;
+    }
+    #[cfg(windows)]
+    let Ok(guard) = stage_handle(stage, true) else {
+        return false;
+    };
+    if !missing(&stage.join(KEEP)) {
+        return true;
+    }
+    let helper = stage.join(APP);
+    if regular(&helper, false) {
+        if fs::remove_file(helper).is_err() {
+            return false;
+        }
+    } else if !missing(&helper) {
+        return false;
+    }
+    // The exiting parent may still have its displaced image mapped after
+    // the helper exits. Keep retrying within the existing cleanup timeout.
+    if !remove_staged_files(stage) {
+        return false;
+    }
+    #[cfg(windows)]
+    drop(guard);
+    let _ = fs::remove_dir(stage);
+    true
+}
+
+#[cfg(windows)]
+fn sweep(root: &Path) {
+    if !regular(root, true) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_str().is_some_and(valid_stage) {
+            reap(&entry.path());
         }
     }
-    fs::rename(source, dest)
+}
+
+#[cfg(windows)]
+fn replace_file(source: &Path, dest: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let (from, to) = (wide(source), wide(dest));
+    let deadline = std::time::Instant::now() + Duration::from_secs(12);
+    loop {
+        // Both paths are NUL-terminated. No overwrite or cross-volume copy:
+        // every destination must be vacant, including during rollback.
+        let error = match source.symlink_metadata() {
+            Err(e) => e,
+            Ok(m) if !regular_metadata(&m, false) => return Err(io::ErrorKind::InvalidInput.into()),
+            Ok(_) if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } != 0 => return Ok(()),
+            Ok(_) => io::Error::last_os_error(),
+        };
+        if !matches!(error.raw_os_error(), Some(5 | 32 | 33))
+            || std::time::Instant::now() >= deadline
+        {
+            return Err(error);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[cfg(windows)]
+fn install_windows(dest: &Path, stage: &Path, restart: impl FnOnce() -> Result<()>) -> Result<()> {
+    let restore_error = |e: io::Error| match e.raw_os_error() {
+        Some(5) => RESTORE_5,
+        Some(32) => RESTORE_32,
+        Some(33) => RESTORE_33,
+        _ => RESTORE,
+    };
+    let next = stage.join("gio.exe.new");
+    let displaced = stage.join(DISPLACED);
+    // Windows can rename a mapped executable even when overwriting it fails.
+    replace_file(dest, &displaced).map_err(file_error)?;
+    let error = match replace_file(&next, dest) {
+        Err(error) => file_error(error),
+        Ok(()) => match restart() {
+            Ok(()) => return Ok(()),
+            Err(RESTORE) => return Err(RESTORE), // Another window took the update lock.
+            Err(error) => {
+                replace_file(dest, &next).map_err(restore_error)?;
+                error
+            }
+        },
+    };
+    replace_file(&displaced, dest)
+        .or_else(|_| replace_file(&stage.join("gio.exe.old"), dest))
+        .map_err(restore_error)?;
+    Err(error)
 }
 
 // Keep the rollback copy until the replacement has started successfully.
@@ -241,10 +405,18 @@ fn commit(
     let backup = stage.join("gio.exe.old");
     fresh(&next, bytes)?;
     fresh(&backup, &read(&dest, 64 * 1024 * 1024)?)?;
-    replace_file(&next, &dest).map_err(|_| IO)?;
-    if let Err(error) = restart() {
-        replace_file(&backup, &dest).map_err(|_| RESTORE)?;
-        return Err(error);
+    #[cfg(windows)]
+    install_windows(&dest, stage, restart)?;
+    #[cfg(not(windows))]
+    {
+        fs::rename(&next, &dest).map_err(file_error)?;
+        if let Err(error) = restart() {
+            if error == RESTORE {
+                return Err(RESTORE);
+            }
+            fs::rename(&backup, &dest).map_err(|_| RESTORE)?;
+            return Err(error);
+        }
     }
     // Best effort only. Never follow reparse points or delete a user's directory.
     let legacy = root.join(LEGACY_DLL);
@@ -256,6 +428,9 @@ fn commit(
 
 fn restart(root: &Path, token: &str) -> Result<()> {
     let err = "Không mở được phiên bản mới. Đã khôi phục phiên bản trước.";
+    if !regular(&root.join(APP), false) {
+        return Err(err);
+    }
     let mut child = Command::new(root.join(APP))
         .current_dir(root)
         .args([CLEAN, token])
@@ -275,7 +450,7 @@ fn restart(root: &Path, token: &str) -> Result<()> {
 }
 
 fn check_origin(root: &Path, stage: &Path) -> Result<()> {
-    if !regular(stage, true) {
+    if !regular(root, true) || !regular(stage, true) {
         return Err(INVALID);
     }
     let current = read(&root.join(APP), 64 * 1024 * 1024)?;
@@ -327,10 +502,23 @@ pub fn apply() -> Result<()> {
             let mut held = Some(lock);
             let result = apply_files(root, &stage, &release, || {
                 drop(held.take());
-                restart(root, token)
+                let result = restart(root, token);
+                if result.is_err() {
+                    // The child needed the gate released to start. Never roll
+                    // back under a different browser that entered meanwhile.
+                    let lock = gate().map_err(|_| RESTORE)?;
+                    if !gate_lock::acquire(&lock, true) {
+                        return Err(RESTORE);
+                    }
+                    held = Some(lock);
+                }
+                result
             });
             drop(held);
-            if result != Err(RESTORE) {
+            if matches!(result, Err(RESTORE | RESTORE_5 | RESTORE_32 | RESTORE_33)) {
+                // Preserve recovery copies across future browser startups.
+                let _ = File::create_new(stage.join(KEEP));
+            } else {
                 if result.is_err() && check_origin(root, &stage).is_ok() {
                     let _ = restart(root, token);
                 }
@@ -344,21 +532,20 @@ pub fn apply() -> Result<()> {
 }
 
 // The running helper cannot delete its own EXE on Windows. Once it exits,
-// remove only the helper. Never recursively delete a CLI-supplied path.
+// retry cleanup of this specific stage. Never recursively delete a CLI-supplied path.
 pub fn cleanup(token: String) {
     if !valid_stage(&token) {
         return;
     }
     let Ok(root) = folder() else { return };
     thread::spawn(move || {
+        if !regular(&root, true) {
+            return;
+        }
         let path = root.join(token);
         for _ in 0..120 {
             thread::sleep(Duration::from_millis(250));
-            if !regular(&path, true) {
-                break;
-            }
-            if fs::remove_file(path.join(APP)).is_ok() || !path.join(APP).exists() {
-                let _ = fs::remove_dir(&path);
+            if reap(&path) {
                 break;
             }
         }

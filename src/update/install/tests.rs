@@ -85,6 +85,129 @@ fn standalone_upgrade_preserves_profile_and_cleans_staging() {
     assert_eq!(fs::read_dir(root).unwrap().count(), 2);
 }
 
+#[cfg(windows)]
+#[test]
+fn mapped_browser_can_be_displaced_and_live_helper_survives_sweep() {
+    const CHILD: &str = "GIO_TEST_MAPPED_IMAGE";
+    if env::var_os(CHILD).is_some() {
+        // Child::wait closes the parent's end of the pipe.
+        assert_eq!(std::io::stdin().read(&mut [0]).unwrap(), 0);
+        return;
+    }
+    let root = &Folder::new().0;
+    let stage = root.join(format!("{PREFIX}{:032x}", 1));
+    fs::create_dir(&stage).unwrap();
+    let (_, zip) = fixture();
+    fs::write(stage.join("package.zip"), zip).unwrap();
+    let run = |dir: &Path| {
+        let exe = dir.join(APP);
+        fs::copy(env::current_exe().unwrap(), &exe).unwrap();
+        Command::new(exe)
+            .args(["--exact", "update::install::tests::mapped_browser_can_be_displaced_and_live_helper_survives_sweep"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut browser = run(root);
+    let mut helper = run(&stage);
+    let mut staged = false;
+    let result = commit(root, &stage, &pe(V), || {
+        staged = stage.join("gio.exe.displaced").is_file() && stage.join("gio.exe.old").is_file();
+        Ok(())
+    });
+    sweep(root);
+    let intact = stage.join(APP).is_file() && stage.join("package.zip").is_file();
+    let running = browser.try_wait().unwrap().is_none() && helper.try_wait().unwrap().is_none();
+    let helper_status = helper.wait().unwrap();
+    let retry = !reap(&stage) && stage.join(DISPLACED).is_file();
+    let old_status = browser.wait().unwrap();
+    assert!(running && old_status.success() && helper_status.success());
+    result.unwrap();
+    assert!(staged && intact && retry);
+    assert_eq!(fs::read(root.join(APP)).unwrap(), pe(V));
+    sweep(root);
+    assert!(!stage.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn failed_second_rename_restores_original_without_restart() {
+    let root = &Folder::new().0;
+    let (release, zip) = fixture();
+    let stage = Prepared::in_folder(root, release, &zip).unwrap();
+    // Simulate a missing .new after extraction. Only the displaced image
+    // is available, so a successful rollback must use that exact file.
+    assert!(install_windows(&root.join(APP), &stage.path, || panic!()).is_err());
+    assert_eq!(fs::read(root.join(APP)).unwrap(), APP.as_bytes());
+    assert!(missing(&stage.path.join(DISPLACED)));
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_lock_messages_include_the_os_code() {
+    for code in [5, 32, 33] {
+        let message = file_error(io::Error::from_raw_os_error(code));
+        assert_ne!(message, IO);
+        assert!(message.contains(&code.to_string()));
+    }
+    assert_eq!(file_error(io::Error::from_raw_os_error(112)), IO);
+}
+
+#[cfg(windows)]
+#[test]
+fn sweep_only_removes_known_files_from_unclaimed_stages() {
+    let root = &Folder::new().0;
+    let (release, zip) = fixture();
+    let pending = Prepared::in_folder(root, release, &zip).unwrap();
+    let stale = root.join(format!("{PREFIX}{:032x}", 1));
+    let recovery = root.join(format!("{PREFIX}{:032x}", 2));
+    let partial = root.join(format!("{PREFIX}{:032x}", 3));
+    let invalid = root.join(format!("{PREFIX}bad"));
+    for path in [&stale, &recovery, &partial, &invalid] {
+        fs::create_dir(path).unwrap();
+        fs::write(path.join("gio.exe.old"), b"old").unwrap();
+    }
+    for name in [APP, "package.zip", "gio.exe.new", DISPLACED] {
+        fs::write(stale.join(name), name).unwrap();
+    }
+    fs::write(recovery.join(KEEP), b"").unwrap();
+    fs::write(partial.join("notes.txt"), b"private").unwrap();
+    sweep(root);
+    check_origin(root, &pending.path).unwrap();
+    assert_eq!(fs::read(pending.path.join("package.zip")).unwrap(), zip);
+    assert!(missing(&stale));
+    assert!(missing(&partial.join("gio.exe.old")));
+    assert_eq!(fs::read(partial.join("notes.txt")).unwrap(), b"private");
+    for path in [&recovery, &invalid] {
+        assert_eq!(fs::read(path.join("gio.exe.old")).unwrap(), b"old");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn sharing_violation_can_outlast_two_seconds() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let root = &Folder::new().0;
+    let (release, zip) = fixture();
+    let stage = Prepared::in_folder(root, release, &zip).unwrap();
+    let held = File::options()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(root.join(APP))
+        .unwrap();
+    let unlock = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(2300));
+        drop(held);
+    });
+    let result = apply_files(root, &stage.path, &stage.release, || Ok(()));
+    unlock.join().unwrap();
+    result.unwrap();
+    assert_eq!(fs::read(root.join(APP)).unwrap(), pe(V));
+}
+
 #[test]
 fn removes_only_the_legacy_loader_after_a_successful_restart() {
     let root = &Folder::new().0;
