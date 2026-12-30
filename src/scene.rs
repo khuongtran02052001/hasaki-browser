@@ -10,7 +10,7 @@ pub mod menu;
 pub mod network;
 pub type Box2 = (i32, i32, i32, i32);
 pub type Pt = (f32, f32);
-pub const STRIP: i32 = 38;
+pub const STRIP: i32 = 42;
 pub const TAB_TOP: i32 = 6;
 pub const TAB_HEIGHT: i32 = STRIP - TAB_TOP;
 pub const TAB_CENTER: i32 = TAB_TOP + TAB_HEIGHT / 2;
@@ -96,13 +96,18 @@ pub fn split_mobile((x, y, w, h): Box2) -> (Box2, Box2) {
     let width = 390.min((w - 1).max(0) / 2);
     ((x, y, w - width, h), (x + w - width, y, width, h.min(844)))
 }
-pub const BAR: i32 = STRIP + 40;
+pub const BAR: i32 = STRIP + 44;
 pub const BOOKMARKS: i32 = 28;
 pub fn content_top(show: bool) -> i32 {
     if show { BAR + BOOKMARKS } else { BAR }
 }
 const CAPTION_BUTTON: i32 = 46;
 const TAB_START: i32 = 60;
+const TOOLBAR_INSET: i32 = 5;
+const NAV_BUTTON: i32 = 36;
+const FIELD_LEFT: i32 = TOOLBAR_INSET + NAV_BUTTON * 3;
+const NEW_TAB_SIZE: i32 = 36;
+const NEW_TAB_GAP: i32 = 3;
 
 fn tab_space(w: i32) -> i32 {
     (w - TAB_START - 3 * CAPTION_BUTTON - 92).max(1)
@@ -180,7 +185,11 @@ pub enum Zone {
     Resize(i32, i32),
 }
 pub fn hit_test(w: i32, h: i32, count: usize, zoomed: bool, x: i32, y: i32) -> Zone {
-    let end = TAB_START + tab_width(w, count) * count.min(visible_rows(w)) as i32 + 36;
+    let end = TAB_START
+        + tab_width(w, count) * count.min(visible_rows(w)) as i32
+        + NEW_TAB_GAP
+        + NEW_TAB_SIZE
+        + 2;
     frame_hit(w, h, end, zoomed, x, y)
 }
 /// The live window supplies the edge actually painted, including pinned slots.
@@ -249,16 +258,38 @@ fn tools(w: i32) -> [i32; 7] {
     ]
 }
 pub fn field(w: i32, urban: bool, badge: Badge) -> Box2 {
-    let right =
-        6 + tools(w).iter().sum::<i32>() + update_space(w, badge) + if urban { 38 } else { 0 };
-    (112, STRIP + 5, (w - 112 - right - 6).max(90), 30)
+    let right = TOOLBAR_INSET
+        + tools(w).iter().sum::<i32>()
+        + update_space(w, badge)
+        + if urban { 38 } else { 0 };
+    (
+        FIELD_LEFT,
+        STRIP + 5,
+        (w - FIELD_LEFT - right - 6).max(90),
+        34,
+    )
 }
+const TILE_GAP: i32 = 10;
+const MIN_TILE: i32 = 42;
+const TILE_HEIGHT: i32 = 94;
+const SEARCH_TO_TILES: i32 = 68;
+const SEARCH_TO_TILES_WITH_KEYS: i32 = 115;
+
 pub fn search(w: i32, h: i32, bar: i32) -> Option<Box2> {
-    if w < 425 || h - bar < 284 {
+    let space = h - bar;
+    let minimum = SEARCH_TO_TILES + 3 * (MIN_TILE + TILE_GAP);
+    if w < 425 || space < 60 + minimum {
         return None;
     }
     let sw = (w - 72).min(606);
-    Some(((w - sw) / 2, bar + ((h - bar) * 36 / 100).max(116), sw, 46))
+    // Keep the native edit still when the first recent visit arrives. Center
+    // between the two- and three-row layouts, with room for compact tiles.
+    let below = SEARCH_TO_TILES_WITH_KEYS + 5 * (TILE_HEIGHT + TILE_GAP) / 2 - TILE_GAP;
+    let offset = ((space + 110 - below) / 2)
+        .min(space * 36 / 100)
+        .max(116)
+        .min(space - minimum);
+    Some(((w - sw) / 2, bar + offset, sw, 46))
 }
 fn tint(a: u32, b: u32, amount: u8) -> u32 {
     let t = u32::from(amount);
@@ -329,7 +360,7 @@ pub struct Frame<'a> {
     pub count: usize,
     pub active: usize,
     pub mouse: (i32, i32),
-    pub links: Vec<(String, String)>,
+    pub recent: &'a [(String, String)],
 }
 impl Frame<'_> {
     fn background(&self, area: Box2, base: u32, over: u32) -> u32 {
@@ -678,7 +709,12 @@ impl Scene {
         }
     }
     fn action(&mut self, x: i32, y: i32, cmd: &str, icon: &str, p: Palette) {
-        if self.hit((x - 17, y - 17, 34, 34), cmd) {
+        let r = if cmd == "bookmark" {
+            17
+        } else {
+            NAV_BUTTON / 2
+        };
+        if self.hit((x - r, y - r, 2 * r, 2 * r), cmd) {
             self.rect((x - 16, y - 16, 32, 32), 10, p.hover);
         }
         self.icon(
@@ -686,7 +722,7 @@ impl Scene {
             x,
             y,
             if icon == "saved" { p.accent } else { p.soft },
-            0.79,
+            0.86,
         );
     }
     fn avatar(&mut self, x: i32, y: i32, label: &str, color: u32, p: Palette) {
@@ -706,11 +742,17 @@ impl Scene {
         // The strip owns [0, STRIP). Full paints and animation frames touch exactly
         // the same pixels, including when the toolbar starts on a half-pixel.
         self.rect((0, 0, w, STRIP), 0, p.side);
-        self.logo(9, 11, 16);
-        let list = (28, 5, 28, 28);
+        let mid = STRIP / 2;
+        self.logo(8, mid - 9, 18);
+        let list = (27, mid - 16, 32, 32);
         self.hit(list, "tabs");
         self.rect(list, 9, f.background(list, p.side, p.hover));
-        self.line(vec![(38., 17.), (42., 21.), (46., 17.)], p.soft, 1.6);
+        let cy = mid as f32;
+        self.line(
+            vec![(38., cy - 2.), (43., cy + 3.), (48., cy - 2.)],
+            p.soft,
+            1.8,
+        );
         let mut stripe = None;
         let pins = f.tabs.iter().take_while(|t| t.pin).count();
         let geometry = StripLayout::new(w, f.count, pins);
@@ -807,7 +849,7 @@ impl Scene {
                 }
             }
             if audio && ((t.pin && tw >= 42) || tw >= 90) {
-                let cx = if t.pin { x + tw - 12 } else { x + tw - 40 };
+                let cx = if t.pin { x + tw - 12 } else { x + tw - 44 };
                 if self.hit((cx - 10, cy - 10, 20, 20), &format!("mute:{}", t.index)) {
                     self.dot(cx, cy, 10, p.line);
                 }
@@ -821,12 +863,12 @@ impl Scene {
             }
             let close = !t.pin && (over || selected) && tw >= 62;
             // Reserve the close target on hover so the title never reflows.
-            let width = tw - if audio { 85 } else { 61 };
+            let width = tw - if audio { 89 } else { 64 };
             if width >= 22 {
                 self.text(
                     (x + 31, TAB_TOP + 3, width, TAB_HEIGHT - 6),
                     &t.name,
-                    13,
+                    14,
                     if t.sleeping {
                         tint(ink, p.side, 62)
                     } else {
@@ -837,20 +879,21 @@ impl Scene {
                 );
             }
             if close {
-                let cx = x + tw - 16;
-                if self.hit((cx - 10, cy - 10, 20, 20), &format!("close:{}", t.index)) {
-                    self.dot(cx, cy, 9, p.line);
+                let cx = x + tw - 18;
+                if self.hit((cx - 13, cy - 13, 26, 26), &format!("close:{}", t.index)) {
+                    self.dot(cx, cy, 11, p.line);
                 }
-                self.icon("close", cx, cy, p.soft, 0.61);
+                self.icon("close", cx, cy, p.soft, 0.76);
             }
         }
         if let Some(b) = stripe {
             self.rect(b, 1, if f.color == 0 { p.accent } else { f.color });
         }
-        let plus = (x + 4, 6, 30, 30);
+        let plus = (x + NEW_TAB_GAP, TAB_TOP, NEW_TAB_SIZE, NEW_TAB_SIZE);
+        let plus_x = plus.0 + NEW_TAB_SIZE / 2;
         self.hit(plus, "new");
-        self.dot(x + 19, 21, 13, f.background(plus, p.bar, p.hover));
-        self.icon("plus", x + 19, 21, p.ink, 0.70);
+        self.dot(plus_x, TAB_CENTER, 15, f.background(plus, p.bar, p.hover));
+        self.icon("plus", plus_x, TAB_CENTER, p.ink, 0.87);
         for (i, cmd) in ["minimize", "maximize", "window-close"]
             .into_iter()
             .enumerate()
@@ -864,27 +907,27 @@ impl Scene {
             }
             let cx = x + CAPTION_BUTTON / 2;
             match i {
-                0 => self.rect((cx - 5, 19, 10, 1), 0, p.ink),
+                0 => self.rect((cx - 5, mid, 10, 1), 0, p.ink),
                 1 => {
                     let r = if f.maximized { 8 } else { 10 };
                     if f.maximized {
                         self.line(
                             vec![
-                                ((cx - 2) as f32, 15.),
-                                ((cx - 2) as f32, 13.),
-                                ((cx + 5) as f32, 13.),
-                                ((cx + 5) as f32, 21.),
-                                ((cx + 3) as f32, 21.),
+                                ((cx - 2) as f32, cy - 4.),
+                                ((cx - 2) as f32, cy - 6.),
+                                ((cx + 5) as f32, cy - 6.),
+                                ((cx + 5) as f32, cy + 2.),
+                                ((cx + 3) as f32, cy + 2.),
                             ],
                             p.ink,
                             1.,
                         );
                     }
-                    let mut square = rounded((cx - 5, 24 - r, r, r), 1);
+                    let mut square = rounded((cx - 5, mid + 5 - r, r, r), 1);
                     square.push(square[0]);
                     self.line(square, p.ink, 1.1);
                 }
-                _ => self.icon("close", cx, 19, if close { 0xffffff } else { p.ink }, 0.78),
+                _ => self.icon("close", cx, mid, if close { 0xffffff } else { p.ink }, 0.78),
             }
         }
     }
@@ -896,15 +939,15 @@ impl Scene {
     }
     fn header(&mut self, f: &Frame, p: Palette) {
         let w = f.w;
-        let cy = STRIP + 20;
-        self.rect((0, STRIP, w + 1, 40), 0, p.bar);
+        let cy = (STRIP + BAR) / 2;
+        self.rect((0, STRIP, w + 1, BAR - STRIP), 0, p.bar);
         self.rect((0, BAR - 1, w + 1, 1), 0, p.line);
         for (i, key) in ["back", "forward", if f.loading { "stop" } else { "reload" }]
             .into_iter()
             .enumerate()
         {
             self.action(
-                21 + 34 * i as i32,
+                TOOLBAR_INSET + NAV_BUTTON / 2 + NAV_BUTTON * i as i32,
                 cy,
                 key,
                 if key == "stop" { "close" } else { key },
@@ -912,8 +955,8 @@ impl Scene {
             );
         }
         let (x, y, b, h) = field(w, f.installed, f.badge);
-        self.rect((x, y, b, h), 15, if f.dark { p.hover } else { p.line });
-        self.rect((x + 1, y + 1, b - 2, h - 2), 14, p.field);
+        self.rect((x, y, b, h), h / 2, if f.dark { p.hover } else { p.line });
+        self.rect((x + 1, y + 1, b - 2, h - 2), h / 2 - 1, p.field);
         self.hit((x, y, b, h), "focus");
         self.icon(
             if f.empty {
@@ -926,7 +969,7 @@ impl Scene {
             x + 16,
             cy,
             if f.secure { p.accent } else { p.soft },
-            0.70,
+            0.77,
         );
         if f.centered {
             let prompt = if b >= 310 {
@@ -937,19 +980,19 @@ impl Scene {
             self.text(
                 (x + 32, y, b - if b >= 360 { 126 } else { 68 }, h),
                 prompt,
-                13,
+                14,
                 p.soft,
                 false,
                 false,
             );
         }
         if f.zoom != 100 && !f.centered {
-            let badge = (x + b - 87, y + 4, 50, 22);
+            let badge = (x + b - 87, cy - 11, 50, 22);
             self.hit(badge, "zoom-reset");
             self.rect(badge, 8, f.background(badge, p.tint, p.hover));
             self.text(badge, &format!("{}%", f.zoom), 12, p.accent, true, true);
         } else if b >= 360 {
-            self.keycap((x + b - 87, y + 5, 49, 20), "Ctrl+L", p);
+            self.keycap((x + b - 87, cy - 10, 49, 20), "Ctrl+L", p);
         }
         self.action(
             x + b - 17,
@@ -1023,7 +1066,7 @@ impl Scene {
                 continue;
             }
             let cx = left + width / 2;
-            let area = (left + 2, cy - 14, width - 4, 28);
+            let area = (left + 1, cy - 16, width - 2, 32);
             self.hit(area, cmd);
             let base = if matches!(
                 cmd,
@@ -1033,7 +1076,7 @@ impl Scene {
             } else {
                 p.bar
             };
-            self.rect(area, 14, f.background(area, base, p.hover));
+            self.rect(area, 16, f.background(area, base, p.hover));
             match cmd {
                 "profile" => {
                     self.avatar(left + 17, cy, &f.profile, f.color, p);
@@ -1203,25 +1246,31 @@ impl Scene {
             }
             return;
         };
-        self.logo(cx - 91, y - 110, 64);
-        self.text(
-            (cx - 17, y - 110, 122, 64),
-            "Hasaki",
-            32,
-            p.ink,
-            true,
-            false,
-        );
-        let tag = (cx - 116, y - 40, 232, 23);
-        self.rect(tag, 11, p.bar);
-        self.text(
-            tag,
-            "v1.0 · Siêu nhẹ cho lập trình viên",
-            12,
-            p.soft,
-            false,
-            true,
-        );
+        if y - top >= 116 {
+            self.logo(cx - 91, y - 110, 64);
+            self.text(
+                (cx - 17, y - 110, 122, 64),
+                "Hasaki",
+                32,
+                p.ink,
+                true,
+                false,
+            );
+            let tag = (cx - 116, y - 40, 232, 23);
+            self.rect(tag, 11, p.bar);
+            self.text(
+                tag,
+                "v1.0 · Siêu nhẹ cho lập trình viên",
+                12,
+                p.soft,
+                false,
+                true,
+            );
+        } else {
+            let logo_y = (y + top - 36) / 2;
+            self.logo(cx - 62, logo_y, 36);
+            self.text((cx - 18, logo_y, 90, 36), "Hasaki", 23, p.ink, true, false);
+        }
         let hover = self.hit((x, y, b, h), "search");
         self.rect(
             (x - 1, y - 1, b + 2, h + 2),
@@ -1261,7 +1310,9 @@ impl Scene {
             }
             return;
         }
-        let status = b >= 496 && y + 156 <= f.h;
+        let rows = if f.recent.is_empty() { 2 } else { 3 };
+        let status =
+            b >= 496 && y + SEARCH_TO_TILES_WITH_KEYS + rows * (MIN_TILE + TILE_GAP) <= f.h;
         if status {
             let mut left = cx - 242;
             for (key, label, cmd, width, kw, color) in [
@@ -1290,15 +1341,23 @@ impl Scene {
                 left += width + 8;
             }
         }
-        let top = y + if status { 115 } else { 68 };
-        let gap = ((right - 36) / 4).min(180);
-        let full = top + 204 <= f.h;
-        let height = if full {
-            94
+        let top = y + if status {
+            SEARCH_TO_TILES_WITH_KEYS
         } else {
-            (f.h - top - 10).clamp(42, 76)
+            SEARCH_TO_TILES
         };
-        for (i, (name, link, icon)) in [
+        let gap = ((right - 36) / 4).min(180);
+        let height = ((f.h - top) / rows - TILE_GAP).min(TILE_HEIGHT);
+        let recent = f
+            .recent
+            .iter()
+            .take(crate::suggest::HOME_LIMIT)
+            .enumerate()
+            .map(|(i, (label, url))| (i, label.as_str(), url.as_str(), "history", p.accent));
+        // Leave unused cells in the recent row empty. Bookmarks stay in
+        // their own bar and menu and never displace these eight shortcuts.
+        let first_default = if f.recent.is_empty() { 0 } else { 4 };
+        let defaults = [
             ("GitHub", "https://github.com/", "code"),
             ("Localhost", "http://localhost:5173/", "terminal"),
             ("Docs.rs", "https://docs.rs/", "list"),
@@ -1309,17 +1368,17 @@ impl Scene {
             ("ChatGPT", "https://chatgpt.com/", "globe"),
         ]
         .into_iter()
-        .take(if full { 8 } else { 4 })
         .enumerate()
-        {
-            let (label, url) = f
-                .links
-                .get(i)
-                .map(|e| (e.0.as_str(), e.1.as_str()))
-                .unwrap_or((name, link));
+        .map(|(i, (label, url, icon))| {
+            let c = [
+                p.accent, 0x548ce7, 0xd78042, 0xa279d9, 0xdd8651, 0x598ccc, 0xa279d9, p.accent,
+            ][i];
+            (first_default + i, label, url, icon, c)
+        });
+        for (i, label, url, icon, c) in recent.chain(defaults) {
             let ax = cx + (i as i32 % 4 - 2) * gap + 5;
-            let by = top + (i as i32 / 4) * (height + 10);
-            let width = gap - 10;
+            let by = top + (i as i32 / 4) * (height + TILE_GAP);
+            let width = gap - TILE_GAP;
             let area = (ax, by, width, height);
             let over = self.hit(area, &format!("go:{url}"));
             self.rect(area, 12, if over { p.accent } else { p.line });
@@ -1328,15 +1387,12 @@ impl Scene {
                 11,
                 if over { p.hover } else { p.active },
             );
-            let c = [
-                p.accent, 0x548ce7, 0xd78042, 0xa279d9, 0xdd8651, 0x598ccc, 0xa279d9, p.accent,
-            ][i];
-            let icon = if i < f.links.len() { "star" } else { icon };
-            if full {
-                self.rect((ax + 12, by + 11, 28, 28), 8, p.field);
-                self.icon(icon, ax + 26, by + 25, c, 0.72);
+            if height >= 80 {
+                let pad = (height - 72) / 2;
+                self.rect((ax + 12, by + pad, 28, 28), 8, p.field);
+                self.icon(icon, ax + 26, by + pad + 14, c, 0.72);
                 self.text(
-                    (ax + 13, by + 46, width - 24, 20),
+                    (ax + 13, by + pad + 35, width - 24, 20),
                     label,
                     13,
                     p.ink,
@@ -1351,7 +1407,7 @@ impl Scene {
                         .port()
                         .map_or_else(|| domain.to_owned(), |port| format!("{domain}:{port}"));
                     self.text(
-                        (ax + 13, by + 66, width - 24, 17),
+                        (ax + 13, by + pad + 55, width - 24, 17),
                         &short,
                         12,
                         p.soft,

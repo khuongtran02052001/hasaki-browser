@@ -32,6 +32,18 @@ void hs_text(const char *s,int x,int y,int w,int h,int size,unsigned color,bool 
     CGFloat height=ceil(font.ascender-font.descender+font.leading);
     [str(s) drawInRect:NSMakeRect(x,y+(h-height)/2,w,height+1) withAttributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:rgb(color),NSParagraphStyleAttributeName:style}];
 }
+@interface HasakiAddress:NSTextField
+@end
+@implementation HasakiAddress
+-(void)mouseDown:(NSEvent *)e{
+    NSEventModifierFlags modifiers=NSEventModifierFlagShift|NSEventModifierFlagControl|NSEventModifierFlagCommand|NSEventModifierFlagOption;
+    BOOL first=!self.currentEditor&&e.clickCount==1&&!(e.modifierFlags&modifiers);
+    [super mouseDown:e];
+    // AppKit's field editor has finished tracking any drag selection.
+    NSText *editor=self.currentEditor;
+    if(first&&editor&&editor.selectedRange.length==0)[editor selectAll:nil];
+}
+@end
 // An attached, non-activating panel stays above the page while the field editor
 // retains focus. The panel and its rows exist only while suggestions are visible.
 static const int matchHeight=30;
@@ -50,6 +62,11 @@ static const int matchHeight=30;
 @end
 static HasakiView *shell;
 static void hasakiSendEvent(NSString *s){hs_event(s.UTF8String);}
+// A hint only. Every window verifies its own profile's on-disk marker.
+static NSString *const profileChanged = @"com.hasaki.browser.profileChanged";
+void hs_notify_profile(void){
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:profileChanged object:nil userInfo:nil deliverImmediately:YES];
+}
 @implementation HasakiMatches
 -(BOOL)isFlipped{return YES;}
 -(BOOL)acceptsFirstMouse:(NSEvent *)e{return YES;}
@@ -105,6 +122,7 @@ static void hasakiSendEvent(NSString *s){hs_event(s.UTF8String);}
     [self dismissSuggestions];
     hasakiSendEvent(@"cancel-drag");
 }
+-(void)profileDidChange:(NSNotification *)note{hasakiSendEvent(@"profile-changed");}
 -(void)commit:(NSTextField *)input{
     [self dismissSuggestions];
     hasakiSendEvent([@"open:" stringByAppendingString:input.stringValue]);
@@ -161,7 +179,8 @@ void hs_init(void *window){
     shell.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
     [win.contentView addSubview:shell];
     [NSNotificationCenter.defaultCenter addObserver:shell selector:@selector(resignWindow:) name:NSWindowDidResignKeyNotification object:win];
-    NSTextField *a=[NSTextField new];a.bordered=NO;a.drawsBackground=NO;a.focusRingType=NSFocusRingTypeNone;
+    [NSDistributedNotificationCenter.defaultCenter addObserver:shell selector:@selector(profileDidChange:) name:profileChanged object:nil];
+    NSTextField *a=[HasakiAddress new];a.bordered=NO;a.drawsBackground=NO;a.focusRingType=NSFocusRingTypeNone;
     a.target=shell;a.action=@selector(commit:);a.font=[NSFont systemFontOfSize:13];a.placeholderString=@"Tìm kiếm hoặc nhập địa chỉ";
     a.delegate=shell;shell.address=a;[shell addSubview:a];
     NSEventMask inputs=NSEventMaskKeyDown|NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskOtherMouseDown;

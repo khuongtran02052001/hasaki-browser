@@ -56,7 +56,7 @@ fn layout<'a>(w: i32, h: i32, dark: bool, compact: bool, pane: i32) -> Frame<'a>
         count,
         active: 0,
         mouse: (-1, -1),
-        links: vec![],
+        recent: &[],
     }
 }
 #[test]
@@ -102,6 +102,92 @@ fn controls_stay_onscreen_and_do_not_lose_last_close() {
         }
     }
 }
+#[test]
+fn larger_tab_controls_are_clickable_all_the_way_to_the_edges() {
+    for w in [650, 1280] {
+        let f = layout(w, 720, true, false, 0);
+        let s = compose(&f);
+        for (cmd, size) in [("new", 36), ("close:0", 26), ("tabs", 32)] {
+            let (x, y, b, h) = rect(&s, cmd);
+            assert_eq!((b, h), (size, size));
+            for (a, d) in [(x, y), (x + b - 1, y + h - 1)] {
+                assert_eq!(hit_test(w, f.h, f.count, false, a, d), Zone::Client);
+                assert_eq!(s.hits.iter().rev().find(|v| v.has((a, d))).unwrap().1, cmd);
+            }
+        }
+        let (x, _, b, _) = rect(&s, "new");
+        assert_eq!(
+            hit_test(w, f.h, f.count, false, x + b + 2, TAB_CENTER),
+            Zone::Caption
+        );
+        let toolbar = chrome_only(&f);
+        assert_eq!(rect(&toolbar, "focus").3, 34);
+        for cmd in ["back", "forward", "reload"] {
+            let (x, y, width, height) = rect(&toolbar, cmd);
+            assert_eq!((width, height), (36, 36));
+            assert_eq!(hit_test(w, f.h, f.count, false, x, y), Zone::Client);
+            assert!(x + width <= rect(&toolbar, "focus").0);
+        }
+    }
+}
+
+#[test]
+fn recent_row_is_capped_and_never_moves_defaults_into_an_empty_cell() {
+    let recent: Vec<_> = (0..5)
+        .map(|i| (format!("Site {i}"), format!("https://example.org/{i}")))
+        .collect();
+    let defaults = [
+        "https://github.com/",
+        "http://localhost:5173/",
+        "https://docs.rs/",
+        "https://mail.google.com/",
+        "https://www.youtube.com/",
+        "https://stackoverflow.com/",
+        "https://linear.app/",
+        "https://chatgpt.com/",
+    ];
+    for (w, h) in [(650, 420), (760, 500), (1280, 720), (1440, 900)] {
+        for count in 0..=5 {
+            let mut f = layout(w, h, count % 2 == 0, false, 0);
+            f.show_marks = true;
+            f.bookmarks.push((0, "Bookmark".into()));
+            f.bookmark_count = 1;
+            f.recent = &recent[..count];
+            let s = compose(&f);
+            let tiles = s
+                .hits
+                .iter()
+                .filter(|v| v.1.starts_with("go:"))
+                .collect::<Vec<_>>();
+            let n = count.min(4);
+            assert_eq!(tiles.len(), n + 8);
+            let (first, middle, last) = (tiles[0].0, tiles[n].0, tiles[n + 4].0);
+            assert_eq!(first.0, middle.0);
+            assert_eq!(middle.0, last.0);
+            assert_eq!(first.1 == middle.1, count == 0);
+            assert!(middle.1 + middle.3 < last.1 && last.1 + last.3 <= h);
+            if n > 0 {
+                assert!(first.1 + first.3 < middle.1);
+            }
+            for i in 0..n {
+                assert_eq!(tiles[i].1, format!("go:https://example.org/{i}"));
+                assert_eq!(tiles[i].0.1, first.1);
+                assert_eq!(tiles[i].0.0, tiles[n + i].0.0);
+            }
+            for (i, url) in defaults.iter().enumerate() {
+                let tile = tiles[n + i];
+                assert_eq!(tile.1, format!("go:{url}"));
+                assert_eq!(tile.0.1, if i < 4 { middle.1 } else { last.1 });
+                assert!(tile.0.3 >= 42);
+            }
+        }
+    }
+    let mut urban = layout(1280, 720, false, false, 0);
+    urban.urban = true;
+    urban.recent = &recent;
+    assert!(!compose(&urban).hits.iter().any(|v| v.1.starts_with("go:")));
+}
+
 #[test]
 fn no_background_art_or_quick_links_for_running_site() {
     let mut f = layout(1240, 800, true, false, 0);
@@ -436,9 +522,10 @@ fn compact_toolbar_keeps_one_network_control_and_no_duplicate_extension_picker()
             f.installed = true;
             f.profile = "A".repeat(32);
             f.badge = gio::update::Badge::Available;
-            f.links = (0..8)
+            let recent: Vec<_> = (0..8)
                 .map(|i| ("B".repeat(250), format!("https://example.org/{i}")))
                 .collect();
+            f.recent = &recent;
             let s = compose(&f);
             let tools = s
                 .hits
@@ -464,7 +551,7 @@ fn compact_toolbar_keeps_one_network_control_and_no_duplicate_extension_picker()
                 .iter()
                 .filter(|hit| hit.1.starts_with("go:"))
                 .collect::<Vec<_>>();
-            assert_eq!(links.len(), if h == 420 { 4 } else { 8 });
+            assert_eq!(links.len(), 12);
             for hit in links {
                 let (x, y, b, d) = hit.0;
                 assert!(x >= 0 && x + b <= w && y + d <= h);
@@ -499,7 +586,7 @@ fn hasaki_palette_chrome_and_home() {
     );
     assert_eq!(
         (STRIP, BAR - STRIP, BOOKMARKS, menu::WIDTH),
-        (38, 40, 28, 368)
+        (42, 44, 28, 368)
     );
     for dark in [true, false] {
         let mut f = layout(1280, 820, dark, false, 0);
@@ -792,6 +879,11 @@ fn pinned_tabs_protect_against_close_and_surface_audio_controls() {
     assert_eq!(frame_hit(f.w, f.h, edge, false, edge, 20), Zone::Caption);
     assert!(rect(&s, "mute:0").0 < rect(&s, "tab:1").0);
     assert!(rect(&s, "mute:1").0 > rect(&s, "tab:1").0);
+    f.active = 1;
+    let audio = compose(&f);
+    let (mute, _, width, _) = rect(&audio, "mute:1");
+    assert!(mute + width <= rect(&audio, "close:1").0);
+    f.active = 0;
     assert!(rect(&s, "zoom-reset").2 > 0);
     assert!(rect(&s, "downloads").2 > 0);
     f.zoom = 100;

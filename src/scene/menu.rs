@@ -3,7 +3,8 @@
 use super::{Box2, Mark, Palette, Scene, palette};
 use crate::theme::Theme;
 pub const WIDTH: i32 = 368;
-pub const GAP: i32 = 8;
+// Keep the full Proxy & DNS panel below the toolbar even at 650 × 420.
+pub const GAP: i32 = 5;
 const HEADER: i32 = 44;
 const ROW: i32 = 30;
 const DIVIDER: i32 = 9;

@@ -97,7 +97,7 @@ fn main() {
         } else {
             (310, TAB_CENTER)
         },
-        links: vec![],
+        recent: &[],
     };
     let mut s = compose(&frame);
     if retry {

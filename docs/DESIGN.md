@@ -17,8 +17,8 @@ Dùng Segoe UI cho nhãn và Consolas cho bộ nhớ. Chỉ monogram H chuyển 
 
 ## Hình học
 
-- Dùng DIP và làm tròn biên theo DPI thực. Dải tab 38, thanh công cụ 40, dấu trang 28. Tab chung trục icon và tiêu đề, bo trên 8, dải nhấn cao 2. Chân tab tiếp giáp thanh công cụ.
-- Logo H kích thước 16 trên dải tab, 64 trên trang mới. Lưới tối đa hai hàng bốn cột, bo 12, viền 1. Thu còn một hàng khi thiếu chiều cao.
+- Dùng DIP và làm tròn biên theo DPI thực. Dải tab 42, thanh công cụ 44, dấu trang 28. Vùng bấm nút + là 36 × 36, nút × là 26 × 26. Tab chung trục icon và tiêu đề, bo trên 8, dải nhấn cao 2. Chân tab tiếp giáp thanh công cụ.
+- Logo H kích thước 18 ở góc cửa sổ, 16 trong tab và 64 trên trang mới. Lưới bốn cột gồm tối đa một hàng URL gần đây và hai hàng cố định, bo 12, viền 1. Khi thiếu chiều cao, thu gọn logo và các ô để giữ đủ hàng.
 - Bảng Proxy & DNS 368 × 324, bo 14. Nút bấm và vùng nhập phải sẵn sàng ngay khi hiện. Hủy bằng Esc hoặc bấm ngoài.
 
 ## Chuyển động

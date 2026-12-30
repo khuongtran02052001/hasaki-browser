@@ -120,7 +120,7 @@ Hồ sơ mới dùng **Theo hệ thống** và đổi màu cùng Windows. Hồ s
 - Mở **⋮** bằng chuột, **F10** hoặc **Alt+F**. Dùng ↑ / ↓ để chọn, Enter để mở, Esc hoặc bấm ngoài để hủy. Trên danh sách dài, cuộn chuột hoặc dùng Page Up / Page Down. Mũi tên ở đầu bảng quay lại menu chính.
 - Bấm **avatar tròn** để đổi hồ sơ hoặc tạo hồ sơ. Dấu ✓ cho biết hồ sơ đang dùng. Biểu tượng **quả địa cầu** mở Proxy và DNS. Chấm xanh cho biết hồ sơ đã cấu hình proxy. Dùng **Kiểm tra IP** để xem IP hiện hành.
 - **⋮ → Tiện ích** hoặc **Ctrl+Shift+E** mở trình quản lý tiện ích của hồ sơ. Các lệnh mở lại tab, danh sách tab và thanh dấu trang nằm trong **⋮ → Tab và dấu trang**.
-- Tiêu đề tab giữ sẵn chỗ cho nút ×. Tab mới có tối đa tám lối tắt, ưu tiên dấu trang gần nhất. Khi thiếu chiều cao, Hasaki thu về một hàng. Tên miền trên thẻ được lấy từ địa chỉ đã lưu, không tải trang trước.
+- Tiêu đề tab giữ sẵn chỗ cho nút ×. Tab mới hiển thị hai hàng gồm tám lối tắt mặc định. Nếu hồ sơ có lịch sử phù hợp, hàng trên cùng hiển thị tối đa bốn URL gần đây theo thứ tự mới nhất trước. Mở lại một địa chỉ sẽ đưa ô đó lên đầu. Địa chỉ thứ năm đẩy ô cũ nhất khỏi hàng này. Xóa lịch sử cũng xóa hàng gần đây. Các ô không tải trang trước.
 
 ![Menu chính Hasaki](docs/preview-menu.png)
 
@@ -139,7 +139,7 @@ Dock dùng Win32 và GDI+, gọi CDP qua COM của WebView2 hiện tại. Dữ l
 
 ### Phím tắt và khôi phục trang
 
-- Ctrl+L đưa con trỏ lên thanh địa chỉ. Ctrl+K mở bảng tìm nhanh. Cả hai hoạt động cả khi khung chính giữ bàn phím ở tab đầu hoặc sau Alt+Tab.
+- Nhấp lần đầu vào thanh địa chỉ hoặc nhấn Ctrl+L để chọn toàn bộ URL. Nhấp tiếp để đặt con trỏ hoặc kéo chuột để chọn một đoạn. Ctrl+K mở bảng tìm nhanh. Cả hai phím tắt hoạt động cả khi khung chính giữ bàn phím ở tab đầu hoặc sau Alt+Tab.
 - Bấm ngoài hộp Proxy hoặc Tìm nhanh để hủy. Bấm ngoài hộp xác nhận đóng tương đương **Giữ lại**.
 - Nếu tiến trình hiển thị trang dừng, Hasaki giữ địa chỉ và hiện **Tải lại**. F5 cũng mở lại trang. Dữ liệu chưa gửi trên trang có thể mất.
 - Khi phát hiện lỗi tiến trình WebView2 hoặc panic Rust, Hasaki ghi đè một dòng trong `last-failure.txt` tại hồ sơ. Dòng này chỉ ghi thời gian, phiên bản, loại lỗi và vị trí mã nếu có. Hasaki không gửi nhật ký đi. Một số trường hợp Windows kết thúc ứng dụng có thể không tạo được tệp.

@@ -122,8 +122,14 @@ fn recent_profile_prefix_restart_isolation_clear_and_deletion() {
         loaded.suggest("f", &[], &[])
     );
     let other_window = store(&a.dir);
+    assert_eq!(
+        other_window.home_links(),
+        [("Work Facebook".into(), facebook.into())]
+    );
+    assert_eq!(store(&b.dir).home_links()[0].1, "https://fast.test/");
     assert_eq!(other_window.cleared_at(), None);
     store(&a.dir).clear().unwrap();
+    assert!(other_window.home_links().is_empty());
     assert!(other_window.cleared_at().is_some());
     assert_eq!(store(&b.dir).cleared_at(), None);
     store(&a.dir).update_title(facebook, "Late title").unwrap();
@@ -131,6 +137,53 @@ fn recent_profile_prefix_restart_isolation_clear_and_deletion() {
     assert_eq!(store(&b.dir).load().unwrap().suggest("f", &[], &[]), rows);
     Profile::remove(&root, "Home").unwrap();
     assert!(!b.dir.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn home_shows_four_latest_distinct_urls_without_truncating_omnibox_history() {
+    let root = std::env::temp_dir().join(format!("hasaki-home-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let file = store(&root);
+    for page in [1, 1, 1, 2, 3, 4, 5] {
+        file.navigation(
+            None,
+            &format!("https://site.test/{page}"),
+            &format!("Page {page}"),
+        )
+        .unwrap();
+    }
+    let targets = || {
+        store(&root)
+            .home_links()
+            .into_iter()
+            .map(|(_, url)| url)
+            .collect::<Vec<_>>()
+    };
+    let expected = |pages: [u8; 4]| pages.map(|page| format!("https://site.test/{page}"));
+    assert_eq!(targets(), expected([5, 4, 3, 2]));
+    file.navigation(None, "https://site.test/3?hidden#details", "hidden")
+        .unwrap();
+    assert_eq!(targets(), expected([3, 5, 4, 2]));
+    assert_eq!(file.home_links()[0].0, "Page 3");
+    file.navigation(None, "https://www.other.test/page?secret", "secret")
+        .unwrap();
+    file.navigation(None, "https://site.test/login", "private")
+        .unwrap();
+    assert_eq!(
+        file.home_links()[0],
+        (
+            "other.test/page".into(),
+            "https://www.other.test/page".into()
+        )
+    );
+    assert!(
+        file.load()
+            .unwrap()
+            .suggest("site", &[], &[])
+            .iter()
+            .any(|s| s.url == "https://site.test/1")
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

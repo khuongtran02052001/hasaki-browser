@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 
 pub const LIMIT: usize = 10;
 const MAX_RECENT: usize = 300;
+pub const HOME_LIMIT: usize = 4;
 const SITES: &[(&str, &str)] = &[
     ("github.com", "GitHub"),
     ("gmail.com", "Gmail"),
@@ -145,6 +146,30 @@ impl RecentFile {
 
     pub fn exists(&self) -> bool {
         self.path.is_file()
+    }
+
+    /// The new tab shows visit order, independent of omnibox frequency scores.
+    /// Keep just the four visible labels and filtered targets while it is open.
+    pub fn home_links(&self) -> Vec<(String, String)> {
+        self.load()
+            .unwrap_or_default()
+            .0
+            .into_iter()
+            .take(HOME_LIMIT)
+            .map(|visit| {
+                let title = clean_label(visit.title.trim());
+                let label = if title.is_empty() {
+                    let address = visit
+                        .url
+                        .trim_start_matches("https://")
+                        .trim_end_matches('/');
+                    clean_label(address.strip_prefix("www.").unwrap_or(address))
+                } else {
+                    title
+                };
+                (label, visit.url)
+            })
+            .collect()
     }
 
     pub fn load(&self) -> io::Result<Recent> {

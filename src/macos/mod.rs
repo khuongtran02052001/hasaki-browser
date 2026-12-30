@@ -43,6 +43,7 @@ unsafe extern "C" {
         center: bool,
     );
     fn hs_focus();
+    fn hs_notify_profile();
     fn hs_suggestions(query: *const c_char, json: *const c_char);
     fn hs_setup(ptr: *const c_void, js: *const c_char, rules: *const c_char, url: *const c_char);
     fn hs_stop(ptr: *const c_void);
@@ -257,6 +258,7 @@ struct App {
     bookmarks: Vec<Entry>,
     history: Vec<Entry>,
     history_cleared: Option<std::time::SystemTime>,
+    home_recent: Option<Vec<(String, String)>>,
     updates: update::Updates,
     start: Instant,
 }
@@ -439,18 +441,19 @@ impl App {
             count: self.tabs.len(),
             active,
             mouse: (-1, -1),
-            links: self
-                .bookmarks
-                .iter()
-                .take(8)
-                .map(|e| (e.title.clone(), e.url.clone()))
-                .collect(),
+            recent: self.home_recent.as_deref().unwrap_or_default(),
         };
         PAINT.with(|cell| cell.replace(Some(scene::compose(&frame))));
         let (x, y, b, l) = scene::edit_rect(scene::field(w, false, badge), false, 1., 20);
         unsafe { hs_sync(x, y, b, l, c(&t.url).as_ptr(), dark) }
     }
     fn layout(&mut self) {
+        if self.tabs[self.active].url.is_empty() {
+            self.home_recent
+                .get_or_insert_with(|| suggest::RecentFile::new(&self.profile.dir).home_links());
+        } else {
+            self.home_recent = None;
+        }
         if self.drag.is_none() {
             self.first =
                 scene::first_visible(self.size().0, self.tabs.len(), self.active, self.first);
@@ -477,6 +480,9 @@ impl App {
         let cleared = suggest::RecentFile::new(&self.profile.dir).cleared_at();
         if self.history_cleared != cleared {
             self.history_cleared = cleared;
+            if self.home_recent.take().is_some() {
+                self.paint();
+            }
             self.closed.clear();
             self.history.clear();
             for tab in &mut self.tabs {
@@ -664,12 +670,17 @@ impl App {
                 } {
                     self.closed.clear();
                     self.history.clear();
+                    self.home_recent = None;
                     for tab in &mut self.tabs {
                         tab.submitted = None;
                     }
                     let _ = session::Store::clear(&self.profile.dir);
                     if let Err(e) = suggest::RecentFile::new(&self.profile.dir).clear() {
                         alert(&format!("Không thể xóa URL gần đây: {e}"));
+                    } else {
+                        self.history_cleared =
+                            suggest::RecentFile::new(&self.profile.dir).cleared_at();
+                        unsafe { hs_notify_profile() };
                     }
                 }
             }
@@ -853,6 +864,7 @@ pub fn run() {
         bookmarks: load(&dir.join("bookmarks.tsv")),
         history: vec![],
         history_cleared: suggest::RecentFile::new(&dir).cleared_at(),
+        home_recent: None,
         updates: update::Updates::new(!named, Instant::now()),
         start: Instant::now(),
     };
@@ -895,6 +907,13 @@ pub fn run() {
         let mut changed = true;
         match event {
             Event::WindowEvent {
+                event: WindowEvent::Focused(true),
+                ..
+            } => {
+                app.sync_history_clear();
+                app.home_recent = None;
+            }
+            Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
@@ -921,6 +940,10 @@ pub fn run() {
                 {
                     t.view.take();
                 }
+            }
+            Event::UserEvent(Msg::Cmd(cmd)) if cmd == "profile-changed" => {
+                app.sync_history_clear();
+                changed = false;
             }
             Event::UserEvent(Msg::Cmd(cmd)) => {
                 if let Some(x) = cmd
@@ -988,6 +1011,7 @@ pub fn run() {
                             &tab.url,
                             &tab.title,
                         );
+                        app.home_recent = None;
                         if let Some(url) = history_url(&tab.url) {
                             let title = if tab.title.is_empty() || tab.url != url {
                                 url.clone()
@@ -1011,6 +1035,7 @@ pub fn run() {
                 if let Some(t) = app.tabs.iter_mut().find(|t| t.id == id) {
                     if !t.loading && t.title.is_empty() && !s.is_empty() {
                         let _ = suggest::RecentFile::new(&app.profile.dir).update_title(&t.url, &s);
+                        app.home_recent = None;
                     }
                     t.title = s;
                 }

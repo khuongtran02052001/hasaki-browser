@@ -139,6 +139,7 @@ pub struct App {
     dropdown: omni::Dropdown,
     inline: Option<suggest::Completion>,
     pub bookmarks: Vec<Entry>,
+    pub home_recent: Option<Vec<(String, String)>>,
     pub show_marks: bool,
     pub mouse: (i32, i32),
     window: Window,
@@ -433,6 +434,14 @@ impl App {
     fn recent_enabled(&self) -> bool {
         self.measurement.is_none() && !self.urban_enabled() && !self.urban_panel
     }
+    fn sync_home_recent(&mut self) {
+        if self.tab().url.is_empty() && self.recent_enabled() {
+            self.home_recent
+                .get_or_insert_with(|| crate::privacy::recent(&self.dir).home_links());
+        } else {
+            self.home_recent = None;
+        }
+    }
     fn suggest(&mut self, focus: bool, serial: isize) {
         if !self.addr.editing() || unsafe { GetForegroundWindow() } != self.hwnd() {
             self.dropdown.hide();
@@ -472,6 +481,8 @@ impl App {
             return;
         }
         self.sync_history_clear();
+        // Another window of this profile may have visited or cleared URLs.
+        self.home_recent = None;
         let hwnd = self.hwnd();
         if unsafe {
             GetForegroundWindow() != hwnd || IsIconic(hwnd) != 0 || IsWindowEnabled(hwnd) == 0
@@ -515,6 +526,7 @@ impl App {
     }
     fn layout(&mut self) {
         self.dropdown.hide();
+        self.sync_home_recent();
         let (w, _, d) = self.size();
         if self.drag.is_none() {
             self.first = self.strip_layout().reveal(self.active, self.first);
@@ -1314,6 +1326,10 @@ impl App {
     }
     fn reset_history(&mut self, cleared: Option<std::time::SystemTime>) {
         self.history_cleared = cleared;
+        if self.home_recent.take().is_some() {
+            self.hits.retain(|hit| !hit.1.starts_with("go:"));
+            self.redraw();
+        }
         self.dropdown.hide();
         self.history.clear();
         self.inline = None;
@@ -1328,6 +1344,7 @@ impl App {
         let result =
             crate::privacy::clear_history(&self.dir).and(session_result.map_err(Into::into));
         self.reset_history(crate::privacy::recent(&self.dir).cleared_at());
+        notify_profile_windows(self.hwnd());
         if result.is_err() {
             info(
                 self.hwnd(),
@@ -1864,7 +1881,10 @@ impl App {
                     self.apply_theme();
                 }
             }
-            Ev::Change(FrameChange::ProfileLabel) => self.reload_profile_label(),
+            Ev::Change(FrameChange::Profile) => {
+                self.sync_history_clear();
+                self.reload_profile_label();
+            }
             Ev::Change(FrameChange::CaptureLost) => self.finish_drag(true),
             Ev::Change(FrameChange::TabRelease(px, py)) => {
                 let y = (py as f64 / self.window.scale_factor()).round() as i32;
@@ -2099,6 +2119,8 @@ impl App {
                             // A failed navigation can leave Source pointing to the old page.
                             let _ = crate::privacy::recent(&self.dir).navigation(None, &typed, "");
                         }
+                        self.home_recent = None;
+                        self.sync_home_recent();
                         if self.tabs[i].favicon.is_none() {
                             self.fetch_icon(id);
                         }
@@ -2115,6 +2137,8 @@ impl App {
                         && self.recent_enabled()
                     {
                         let _ = crate::privacy::recent(&self.dir).update_title(&t.url, &title);
+                        self.home_recent = None;
+                        self.sync_home_recent();
                     }
                     let t = &mut self.tabs[i];
                     t.title = title;
@@ -2445,6 +2469,7 @@ pub fn run() {
         bookmarks: load(&dir.join("bookmarks.tsv")),
         show_marks: fs::read_to_string(dir.join("bookmarks-bar")).is_ok_and(|s| s == "1"),
         history_cleared: crate::privacy::recent(&dir).cleared_at(),
+        home_recent: None,
         history: if remember {
             crate::privacy::history(&dir)
         } else {

@@ -168,7 +168,7 @@ def check_content(hwnd):
         raise RuntimeError('Page or native edit not visible after first navigation')
     user.GetWindowRect(web, ctypes.byref(content))
     user.GetWindowRect(edit, ctypes.byref(address))
-    if (abs((content.top - origin.y) / scale - 78) > 2
+    if (abs((content.top - origin.y) / scale - 86) > 2
             or address.bottom > content.top or content.bottom <= content.top + 100):
         raise RuntimeError('The address field and web content bounds overlap or are stale')
     print('PASS first-tab navigation after simulated WM_ACTIVATE and visible WebView bounds')

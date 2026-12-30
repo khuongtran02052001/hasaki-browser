@@ -29,7 +29,7 @@ const FRAME_PROFILE: u32 = WM_APP + 0x4a7;
 const PROFILE_WATCHER: *const u16 = windows_sys::core::w!("HasakiBrowser.Profile.1");
 pub enum FrameChange {
     SystemTheme,
-    ProfileLabel,
+    Profile,
     TabRelease(i32, i32),
     CaptureLost,
     Geometry,
@@ -49,7 +49,7 @@ pub fn button_point(scale: f64) -> Option<(i32, i32)> {
     BUTTON_POINT.take().map(|(x, y)| (dip(x), dip(y)))
 }
 
-/// Send no user data. Each window re-reads its own stable profile ID.
+/// Send no user data. Each window checks its own label and history-clear marker.
 pub fn notify_profile_windows(owner: HWND) {
     unsafe extern "system" fn notify(hwnd: HWND, owner: LPARAM) -> i32 {
         unsafe {
@@ -114,7 +114,7 @@ unsafe extern "system" fn title_proc(
                         send(if msg == WM_SETTINGCHANGE {
                             FrameChange::SystemTheme
                         } else {
-                            FrameChange::ProfileLabel
+                            FrameChange::Profile
                         });
                     }
                 });
@@ -233,19 +233,6 @@ thread_local! { static SETTING_ADDRESS: std::cell::Cell<bool> = const { std::cel
 thread_local! {
     static TYPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static EDIT_SERIAL: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
-}
-unsafe extern "system" fn address_input(
-    hwnd: HWND,
-    msg: u32,
-    w: usize,
-    l: isize,
-    _: usize,
-    _: usize,
-) -> isize {
-    let was = TYPING.replace(msg == WM_CHAR && (33..127).contains(&w));
-    let result = unsafe { DefSubclassProc(hwnd, msg, w, l) };
-    TYPING.set(was);
-    result
 }
 unsafe extern "system" fn edit_color(
     hwnd: HWND,
@@ -432,6 +419,61 @@ fn font(name: &str, size: i32, d: f64, bold: bool) -> HFONT {
         )
     }
 }
+fn address_selection(hwnd: HWND) -> (u32, u32) {
+    let (mut start, mut end) = (0, 0);
+    unsafe {
+        SendMessageW(
+            hwnd,
+            windows_sys::Win32::UI::Controls::EM_GETSEL,
+            std::ptr::from_mut(&mut start) as usize,
+            std::ptr::from_mut(&mut end) as isize,
+        );
+    }
+    (start, end)
+}
+
+// Let EDIT handle focus, capture and dragging. Only a click that gained focus
+// and left a collapsed selection should select the whole address on release.
+unsafe extern "system" fn address_input(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+    id: usize,
+    pending: usize,
+) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_LBUTTONDOWN => {
+                const MODIFIERS: WPARAM = 0x0004 | 0x0008; // MK_SHIFT | MK_CONTROL
+                // A pending inline completion must not move the user's new caret.
+                EDIT_SERIAL.set(EDIT_SERIAL.get().wrapping_add(1));
+                let first = GetFocus() != hwnd && w & MODIFIERS == 0;
+                SetWindowSubclass(hwnd, Some(address_input), id, first as usize);
+            }
+            WM_LBUTTONUP | WM_CAPTURECHANGED | WM_CANCELMODE | WM_KILLFOCUS | WM_LBUTTONDBLCLK
+                if pending != 0 =>
+            {
+                SetWindowSubclass(hwnd, Some(address_input), id, 0);
+            }
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(hwnd, Some(address_input), id);
+            }
+            _ => {}
+        }
+        let was = TYPING.replace(msg == WM_CHAR && (33..127).contains(&w));
+        let result = DefSubclassProc(hwnd, msg, w, l);
+        TYPING.set(was);
+        if msg == WM_LBUTTONUP && pending != 0 && GetFocus() == hwnd {
+            let (start, end) = address_selection(hwnd);
+            if start == end {
+                SendMessageW(hwnd, EM_SETSEL, 0, -1);
+            }
+        }
+        result
+    }
+}
+
 pub struct Address {
     pub hwnd: HWND,
     font: HFONT,
@@ -564,9 +606,7 @@ impl Address {
         }
         let n = typed.encode_utf16().count();
         unsafe {
-            let selection =
-                SendMessageW(self.hwnd, windows_sys::Win32::UI::Controls::EM_GETSEL, 0, 0) as usize;
-            if selection != (n << 16 | n) {
+            if address_selection(self.hwnd) != (n as u32, n as u32) {
                 return false;
             }
             self.set(display);
@@ -609,6 +649,66 @@ impl Drop for Address {
     }
 }
 
+#[test]
+fn address_first_click_selects_all_then_allows_caret_and_drag() {
+    unsafe {
+        let owner = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            wide("STATIC").as_ptr(),
+            null(),
+            WS_POPUP,
+            0,
+            0,
+            480,
+            60,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        assert!(!owner.is_null());
+        let address = Address::new(owner);
+        address.theme(true);
+        let edit = address.hwnd;
+        MoveWindow(edit, 0, 0, 460, 28, 0);
+        let url = "https://stackoverflow.com/questions";
+        address.set(url);
+        let all = (0, url.encode_utf16().count() as u32);
+        let click = |x: LPARAM| {
+            SendMessageW(edit, WM_LBUTTONDOWN, 1, x | (10 << 16));
+            SendMessageW(edit, WM_LBUTTONUP, 0, x | (10 << 16));
+        };
+        click(40);
+        assert!(address.editing());
+        assert_eq!(address_selection(edit), all);
+        click(50);
+        let (start, end) = address_selection(edit);
+        assert_eq!(start, end);
+        assert!(start > 0 && end < all.1);
+
+        SetFocus(owner);
+        SendMessageW(edit, WM_LBUTTONDOWN, 1, 20 | (10 << 16));
+        SendMessageW(edit, WM_MOUSEMOVE, 1, 80 | (10 << 16));
+        SendMessageW(edit, WM_LBUTTONUP, 0, 80 | (10 << 16));
+        let (start, end) = address_selection(edit);
+        assert!(start < end && end < all.1);
+        assert_ne!(GetCapture(), edit);
+        address.focus();
+        assert_eq!(address_selection(edit), all);
+
+        // Typing replaces the full selection, then selects only the suggested suffix.
+        SendMessageW(edit, WM_CHAR, b'l' as usize, 0);
+        assert!(address.complete(EDIT_SERIAL.get(), "l", "localhost"));
+        assert_eq!(address_selection(edit), (1, 9));
+        SendMessageW(edit, WM_CHAR, b'o' as usize, 0);
+        let serial = EDIT_SERIAL.get();
+        click(400);
+        assert_eq!(address_selection(edit), (2, 2));
+        assert!(!address.complete(serial, "lo", "localhost"));
+        DestroyWindow(owner);
+    }
+}
+
 fn frame(app: &App, strip_only: bool) -> Frame<'_> {
     let (w, h, _) = app.size();
     let current = &app.tabs[app.active];
@@ -631,26 +731,6 @@ fn frame(app: &App, strip_only: bool) -> Frame<'_> {
             }
         })
         .collect();
-    let links = if strip_only || current.view.is_some() {
-        Vec::new()
-    } else {
-        app.bookmarks
-            .iter()
-            .rev()
-            .take(8)
-            .map(|entry| {
-                let label = if entry.title.is_empty() {
-                    url::Url::parse(&entry.url)
-                        .ok()
-                        .and_then(|s| s.host_str().map(String::from))
-                        .unwrap_or_default()
-                } else {
-                    gio::clean_label(&entry.title)
-                };
-                (label, entry.url.clone())
-            })
-            .collect()
-    };
     Frame {
         w,
         h,
@@ -705,7 +785,7 @@ fn frame(app: &App, strip_only: bool) -> Frame<'_> {
         count: app.tabs.len(),
         active: app.active,
         mouse: app.mouse,
-        links,
+        recent: app.home_recent.as_deref().unwrap_or_default(),
     }
 }
 fn graphics_ready() -> bool {
