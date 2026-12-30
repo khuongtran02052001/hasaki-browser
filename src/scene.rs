@@ -1260,7 +1260,11 @@ impl Scene {
             self.rect(tag, 11, p.bar);
             self.text(
                 tag,
-                "v1.0 · Siêu nhẹ cho lập trình viên",
+                concat!(
+                    "v",
+                    env!("CARGO_PKG_VERSION"),
+                    " · Siêu nhẹ cho lập trình viên"
+                ),
                 12,
                 p.soft,
                 false,

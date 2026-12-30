@@ -601,6 +601,10 @@ fn hasaki_palette_chrome_and_home() {
                 .iter()
                 .any(|m| matches!(m,Mark::Text(_,text,..) if text=="Hasaki"))
         );
+        let version = format!("v{} · ", gio::update::VERSION);
+        assert!(s.marks.iter().any(|m| matches!(m,
+            Mark::Text(_, text, ..) if text.starts_with(&version)
+        )));
         for scale in [1., 1.25, 1.5] {
             let field = field(f.w, false, f.badge);
             let (x, _, w, _) = edit_rect(field, false, scale, 19);
