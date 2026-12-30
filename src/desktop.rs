@@ -481,14 +481,15 @@ impl App {
             return;
         }
         self.sync_history_clear();
-        // Another window of this profile may have visited or cleared URLs.
-        self.home_recent = None;
         let hwnd = self.hwnd();
         if unsafe {
             GetForegroundWindow() != hwnd || IsIconic(hwnd) != 0 || IsWindowEnabled(hwnd) == 0
         } {
             return;
         }
+        // Activation is posted asynchronously. Only invalidate the visible
+        // shortcuts if this activation is still current and layout reloads them.
+        self.home_recent = None;
         self.layout();
         for view in self
             .view()
